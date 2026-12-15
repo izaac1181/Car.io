@@ -29,7 +29,34 @@
         Brake
       </button>
 
-      <section id="startScreen" class="overlay">
+      <section id="homeScreen" class="overlay home-screen">
+        <header class="home-header">
+          <div>
+            <p class="eyebrow">Arcade</p>
+            <h2>Games</h2>
+          </div>
+          <div class="home-coins"><span>Coins</span><strong id="homeCoins">0</strong></div>
+        </header>
+
+        <div class="game-list" aria-label="Available games">
+          <button id="driveFastCard" class="game-card" type="button" aria-label="Play Drive Fast">
+            <div class="game-card-art" aria-hidden="true">
+              <span class="road-line road-line-left"></span>
+              <span class="road-line road-line-right"></span>
+              <span class="mini-car"></span>
+            </div>
+            <div class="game-card-copy">
+              <div>
+                <span class="game-card-tag">Available</span>
+                <strong>Drive Fast</strong>
+              </div>
+              <b aria-hidden="true">›</b>
+            </div>
+          </button>
+        </div>
+      </section>
+
+      <section id="startScreen" class="overlay hidden">
         <div class="brand">
           <div class="brand-mark" aria-hidden="true">
             <span></span><span></span>
@@ -37,6 +64,9 @@
           <p class="eyebrow">Night run</p>
           <h1>DRIVE<br />FAST</h1>
         </div>
+        <button id="homeButton" class="back-button" type="button" aria-label="Back to games">
+          <span aria-hidden="true">‹</span> Games
+        </button>
         <div class="garage">
           <div class="garage-heading">
             <span>Garage</span>
@@ -64,8 +94,8 @@
         <h2 id="finalScore">0</h2>
         <p class="final-label">Points</p>
         <button id="garageButton" type="button" class="start-button">
-          <span>Back to garage</span>
-          <b aria-hidden="true">↻</b>
+          <span>Back to games</span>
+          <b aria-hidden="true">›</b>
         </button>
       </section>
     </main>

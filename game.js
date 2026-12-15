@@ -2,11 +2,13 @@ const canvas = document.getElementById("game");
 const ctx = canvas.getContext("2d");
 const scoreEl = document.getElementById("score");
 const bestEl = document.getElementById("best");
+const homeScreen = document.getElementById("homeScreen");
 const startScreen = document.getElementById("startScreen");
 const gameOverScreen = document.getElementById("gameOver");
 const finalScoreEl = document.getElementById("finalScore");
 const coinsEl = document.getElementById("coins");
 const garageCoinsEl = document.getElementById("garageCoins");
+const homeCoinsEl = document.getElementById("homeCoins");
 const carNameEl = document.getElementById("carName");
 const carBenefitEl = document.getElementById("carBenefit");
 const carActionButton = document.getElementById("carAction");
@@ -105,6 +107,7 @@ renderGarage();
 function updateCoinHud() {
   coinsEl.textContent = state.coins;
   garageCoinsEl.textContent = state.coins;
+  homeCoinsEl.textContent = state.coins;
 }
 
 function renderGarage() {
@@ -462,9 +465,18 @@ brakeButton.addEventListener("lostpointercapture", () => setBraking(false));
 window.addEventListener("blur", () => setBraking(false));
 
 document.getElementById("startButton").addEventListener("click", reset);
+document.getElementById("driveFastCard").addEventListener("click", () => {
+  homeScreen.classList.add("hidden");
+  startScreen.classList.remove("hidden");
+});
+document.getElementById("homeButton").addEventListener("click", () => {
+  startScreen.classList.add("hidden");
+  homeScreen.classList.remove("hidden");
+});
 document.getElementById("garageButton").addEventListener("click", () => {
   gameOverScreen.classList.add("hidden");
-  startScreen.classList.remove("hidden");
+  startScreen.classList.add("hidden");
+  homeScreen.classList.remove("hidden");
 });
 document.getElementById("previousCar").addEventListener("click", () => {
   previewCarIndex = (previewCarIndex - 1 + vehicles.length) % vehicles.length;
