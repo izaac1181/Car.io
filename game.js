@@ -2208,13 +2208,57 @@ const JUMPER_LEVELS = [
   { platforms: [[0, 0.85, 0.16], [0.19, 0.73, 0.13], [0.38, 0.6, 0.13], [0.57, 0.48, 0.13], [0.74, 0.63, 0.11], [0.87, 0.43, 0.13]] },
   { platforms: [[0, 0.85, 0.17], [0.2, 0.74, 0.11], [0.37, 0.62, 0.12], [0.54, 0.5, 0.11], [0.7, 0.62, 0.11], [0.85, 0.48, 0.15]] },
   { platforms: [[0, 0.85, 0.15], [0.18, 0.73, 0.11], [0.34, 0.61, 0.11], [0.5, 0.49, 0.11], [0.66, 0.61, 0.11], [0.81, 0.46, 0.19]] },
+  {
+    platforms: [[0, 0.84, 0.2], [0.23, 0.72, 0.15], [0.45, 0.62, 0.15], [0.67, 0.7, 0.14], [0.85, 0.53, 0.15]],
+    spikes: [[0.3, 0.72, 0.075], [0.7, 0.7, 0.065]],
+  },
+  {
+    platforms: [[0, 0.84, 0.19], [0.23, 0.72, 0.15], [0.69, 0.56, 0.16], [0.85, 0.7, 0.15]],
+    movingPlatforms: [[0.42, 0.64, 0.13, 0.14, 1.5, 0]],
+  },
+  {
+    platforms: [[0, 0.85, 0.17], [0.2, 0.73, 0.14], [0.42, 0.63, 0.13], [0.7, 0.68, 0.13], [0.86, 0.5, 0.14]],
+    movingPlatforms: [[0.54, 0.54, 0.11, 0.08, 1.3, 1]],
+    spikes: [[0.24, 0.73, 0.06], [0.73, 0.68, 0.055]],
+  },
+  {
+    platforms: [[0, 0.84, 0.18], [0.23, 0.73, 0.14], [0.48, 0.61, 0.14], [0.82, 0.54, 0.17]],
+    portals: [[0.52, 0.56], [0.76, 0.47]],
+  },
+  {
+    platforms: [[0, 0.85, 0.17], [0.2, 0.73, 0.13], [0.64, 0.61, 0.14], [0.84, 0.5, 0.15]],
+    movingPlatforms: [[0.37, 0.66, 0.12, 0.15, 1.7, 0.7]],
+    spikes: [[0.22, 0.73, 0.055], [0.67, 0.61, 0.06]],
+  },
+  {
+    platforms: [[0, 0.85, 0.17], [0.2, 0.73, 0.13], [0.42, 0.63, 0.13], [0.7, 0.62, 0.13], [0.85, 0.48, 0.14]],
+    portals: [[0.48, 0.57], [0.68, 0.54]],
+    spikes: [[0.22, 0.73, 0.06], [0.73, 0.62, 0.055]],
+  },
+  {
+    platforms: [[0, 0.85, 0.17], [0.2, 0.74, 0.12], [0.63, 0.62, 0.13], [0.84, 0.49, 0.15]],
+    movingPlatforms: [[0.37, 0.67, 0.12, 0.15, 1.8, 1.2]],
+    portals: [[0.47, 0.6], [0.68, 0.55]],
+    spikes: [[0.22, 0.74, 0.05], [0.65, 0.62, 0.055]],
+  },
+  {
+    platforms: [[0, 0.85, 0.16], [0.19, 0.74, 0.12], [0.65, 0.64, 0.13], [0.85, 0.48, 0.15]],
+    movingPlatforms: [[0.37, 0.67, 0.11, 0.11, 1.7, 0.2], [0.5, 0.56, 0.11, 0.1, 1.5, 2]],
+    portals: [[0.43, 0.6], [0.7, 0.55]],
+    spikes: [[0.21, 0.74, 0.05], [0.68, 0.64, 0.055]],
+  },
 ];
 const jumperControls = { left: false, right: false };
 let jumperLevelIndex = 0;
 let jumperRunning = false;
 let jumperAnimationId = 0;
 let jumperLastTime = 0;
+let jumperTime = 0;
+let jumperPortalCooldown = 0;
+let jumperPortalLock = -1;
 let jumperPlatforms = [];
+let jumperSpikes = [];
+let jumperPortals = [];
 let jumperPlayer = { x: 0, y: 0, vx: 0, vy: 0, width: 28, height: 38, grounded: false };
 
 function resizeJumper() {
@@ -2231,13 +2275,41 @@ function resizeJumper() {
     jumperPlayer.y *= rect.height / oldHeight;
     jumperPlayer.vx *= rect.width / oldWidth;
     jumperPlayer.vy *= rect.height / oldHeight;
+    jumperPlayer.grounded = false;
+    jumperPlayer.platform = null;
   }
   jumperPlayer.width = Math.max(22, Math.min(32, rect.width * 0.075));
   jumperPlayer.height = jumperPlayer.width * 1.35;
-  jumperPlatforms = JUMPER_LEVELS[jumperLevelIndex].platforms.map(([x, y, width]) => ({
+  const level = JUMPER_LEVELS[jumperLevelIndex];
+  jumperPlatforms = [
+    ...level.platforms.map(([x, y, width]) => ({
+      x: rect.width * x,
+      y: rect.height * y,
+      width: rect.width * width,
+      moving: false,
+      dx: 0,
+    })),
+    ...(level.movingPlatforms || []).map(([x, y, width, travel, speed, phase]) => ({
+      x: rect.width * x,
+      y: rect.height * y,
+      width: rect.width * width,
+      moving: true,
+      baseX: rect.width * x,
+      travel: rect.width * travel,
+      speed,
+      phase,
+      dx: 0,
+    })),
+  ];
+  jumperSpikes = (level.spikes || []).map(([x, y, width]) => ({
     x: rect.width * x,
     y: rect.height * y,
     width: rect.width * width,
+  }));
+  jumperPortals = (level.portals || []).map(([x, y]) => ({
+    x: rect.width * x,
+    y: rect.height * y,
+    radius: Math.max(15, Math.min(22, rect.width * 0.05)),
   }));
   if (!jumperPlayer.y) resetJumperPlayer();
   drawJumper();
@@ -2251,12 +2323,16 @@ function resetJumperPlayer() {
   jumperPlayer.vx = 0;
   jumperPlayer.vy = 0;
   jumperPlayer.grounded = true;
+  jumperPlayer.platform = start;
+  jumperPortalCooldown = 0;
+  jumperPortalLock = -1;
 }
 
 function startJumper(levelIndex = jumperLevelIndex) {
   cancelAnimationFrame(jumperAnimationId);
   jumperLevelIndex = Math.max(0, Math.min(levelIndex, JUMPER_LEVELS.length - 1));
   jumperRunning = true;
+  jumperTime = 0;
   jumperControls.left = false;
   jumperControls.right = false;
   jumperLevelEl.textContent = `${jumperLevelIndex + 1} / ${JUMPER_LEVELS.length}`;
@@ -2274,6 +2350,7 @@ function jumperJump() {
   if (jumperRunning && jumperPlayer.grounded) {
     jumperPlayer.vy = -Math.max(500, jumperCanvas.clientHeight * 1.05);
     jumperPlayer.grounded = false;
+    jumperPlayer.platform = null;
   }
 }
 
@@ -2288,7 +2365,9 @@ function finishJumperLevel() {
   );
   localStorage.setItem("nightDriverJumperUnlocked", String(Math.min(unlocked, JUMPER_LEVELS.length)));
   const isFinalLevel = jumperLevelIndex === JUMPER_LEVELS.length - 1;
-  jumperCompleteTitle.textContent = isFinalLevel ? "All 8 levels complete!" : "Level complete!";
+  jumperCompleteTitle.textContent = isFinalLevel
+    ? `All ${JUMPER_LEVELS.length} levels complete!`
+    : "Level complete!";
   jumperCompleteMessage.textContent = isFinalLevel
     ? "You made it through every platform."
     : "The door to the next level is open.";
@@ -2301,6 +2380,19 @@ function updateJumper(dt) {
   const width = jumperCanvas.clientWidth;
   const height = jumperCanvas.clientHeight;
   const previousBottom = jumperPlayer.y + jumperPlayer.height;
+  const standingPlatform = jumperPlayer.platform;
+  jumperTime += dt;
+  for (const platform of jumperPlatforms) {
+    if (!platform.moving) continue;
+    const previousX = platform.x;
+    platform.x = platform.baseX +
+      platform.travel * (0.5 + 0.5 * Math.sin(jumperTime * platform.speed + platform.phase));
+    platform.dx = platform.x - previousX;
+  }
+  if (jumperPlayer.grounded && standingPlatform?.moving) {
+    jumperPlayer.x += standingPlatform.dx;
+  }
+
   const direction = Number(jumperControls.right) - Number(jumperControls.left);
   jumperPlayer.vx = direction * Math.max(170, width * 0.56);
   jumperPlayer.x += jumperPlayer.vx * dt;
@@ -2308,6 +2400,7 @@ function updateJumper(dt) {
   jumperPlayer.vy += Math.max(1200, height * 2.45) * dt;
   jumperPlayer.y += jumperPlayer.vy * dt;
   jumperPlayer.grounded = false;
+  jumperPlayer.platform = null;
 
   if (jumperPlayer.vy >= 0) {
     for (const platform of jumperPlatforms) {
@@ -2318,8 +2411,52 @@ function updateJumper(dt) {
         jumperPlayer.y = platform.y - jumperPlayer.height;
         jumperPlayer.vy = 0;
         jumperPlayer.grounded = true;
+        jumperPlayer.platform = platform;
         break;
       }
+    }
+  }
+
+  const spikeHeight = Math.max(12, height * 0.026);
+  for (const spike of jumperSpikes) {
+    const overlapsX = jumperPlayer.x + jumperPlayer.width > spike.x &&
+      jumperPlayer.x < spike.x + spike.width;
+    const overlapsY = jumperPlayer.y + jumperPlayer.height > spike.y - spikeHeight &&
+      jumperPlayer.y < spike.y;
+    if (overlapsX && overlapsY) {
+      resetJumperPlayer();
+      return;
+    }
+  }
+
+  if (jumperPortalLock >= 0) {
+    const lockedPortal = jumperPortals[jumperPortalLock];
+    if (!lockedPortal || Math.hypot(
+      jumperPlayer.x + jumperPlayer.width / 2 - lockedPortal.x,
+      jumperPlayer.y + jumperPlayer.height / 2 - lockedPortal.y,
+    ) > lockedPortal.radius + Math.max(jumperPlayer.width, jumperPlayer.height) * 0.4) {
+      jumperPortalLock = -1;
+    }
+  }
+  jumperPortalCooldown = Math.max(0, jumperPortalCooldown - dt);
+  if (jumperPortalCooldown === 0 && jumperPortalLock < 0 && jumperPortals.length === 2) {
+    for (let index = 0; index < jumperPortals.length; index++) {
+      const portal = jumperPortals[index];
+      const closeEnough = Math.hypot(
+        jumperPlayer.x + jumperPlayer.width / 2 - portal.x,
+        jumperPlayer.y + jumperPlayer.height / 2 - portal.y,
+      ) < portal.radius + Math.max(jumperPlayer.width, jumperPlayer.height) * 0.45;
+      if (!closeEnough) continue;
+
+      const exitIndex = (index + 1) % jumperPortals.length;
+      const exit = jumperPortals[exitIndex];
+      jumperPlayer.x = exit.x - jumperPlayer.width / 2;
+      jumperPlayer.y = exit.y - jumperPlayer.height / 2;
+      jumperPlayer.grounded = false;
+      jumperPlayer.platform = null;
+      jumperPortalCooldown = 0.55;
+      jumperPortalLock = exitIndex;
+      break;
     }
   }
 
@@ -2374,12 +2511,69 @@ function drawJumper() {
   jumperCtx.fill();
 
   for (const platform of jumperPlatforms) {
-    jumperCtx.fillStyle = "#324353";
-    jumperCtx.fillRect(platform.x, platform.y, platform.width, height - platform.y + 2);
-    jumperCtx.fillStyle = "#75e0aa";
-    jumperCtx.fillRect(platform.x, platform.y, platform.width, 8);
-    jumperCtx.fillStyle = "rgba(255,255,255,0.18)";
-    jumperCtx.fillRect(platform.x + 5, platform.y + 13, Math.max(0, platform.width - 10), 2);
+    if (platform.moving) {
+      jumperCtx.fillStyle = "#34445d";
+      jumperCtx.fillRect(platform.x, platform.y, platform.width, 14);
+      jumperCtx.fillStyle = "#ffc66d";
+      jumperCtx.fillRect(platform.x, platform.y, platform.width, 6);
+      jumperCtx.fillStyle = "rgba(255,255,255,0.28)";
+      jumperCtx.fillRect(platform.x + 5, platform.y + 9, Math.max(0, platform.width - 10), 2);
+    } else {
+      jumperCtx.fillStyle = "#324353";
+      jumperCtx.fillRect(platform.x, platform.y, platform.width, height - platform.y + 2);
+      jumperCtx.fillStyle = "#75e0aa";
+      jumperCtx.fillRect(platform.x, platform.y, platform.width, 8);
+      jumperCtx.fillStyle = "rgba(255,255,255,0.18)";
+      jumperCtx.fillRect(platform.x + 5, platform.y + 13, Math.max(0, platform.width - 10), 2);
+    }
+  }
+
+  const spikeHeight = Math.max(12, height * 0.026);
+  for (const spike of jumperSpikes) {
+    const spikeCount = Math.max(1, Math.floor(spike.width / 12));
+    const spikeWidth = spike.width / spikeCount;
+    for (let index = 0; index < spikeCount; index++) {
+      const left = spike.x + index * spikeWidth;
+      jumperCtx.fillStyle = "#ff665f";
+      jumperCtx.beginPath();
+      jumperCtx.moveTo(left, spike.y);
+      jumperCtx.lineTo(left + spikeWidth * 0.5, spike.y - spikeHeight);
+      jumperCtx.lineTo(left + spikeWidth, spike.y);
+      jumperCtx.closePath();
+      jumperCtx.fill();
+      jumperCtx.strokeStyle = "#ffd1b2";
+      jumperCtx.lineWidth = 1;
+      jumperCtx.beginPath();
+      jumperCtx.moveTo(left + spikeWidth * 0.5, spike.y - spikeHeight + 3);
+      jumperCtx.lineTo(left + spikeWidth * 0.76, spike.y - spikeHeight * 0.45);
+      jumperCtx.stroke();
+    }
+  }
+
+  for (let index = 0; index < jumperPortals.length; index++) {
+    const portal = jumperPortals[index];
+    const color = index === 0 ? "#65eaff" : "#d88bff";
+    jumperCtx.save();
+    jumperCtx.translate(portal.x, portal.y);
+    jumperCtx.rotate(Math.sin(jumperTime * 2 + index) * 0.08);
+    jumperCtx.shadowColor = color;
+    jumperCtx.shadowBlur = 18;
+    jumperCtx.strokeStyle = color;
+    jumperCtx.lineWidth = 5;
+    jumperCtx.beginPath();
+    jumperCtx.ellipse(0, 0, portal.radius * 0.68, portal.radius, 0, 0, Math.PI * 2);
+    jumperCtx.stroke();
+    jumperCtx.shadowBlur = 0;
+    jumperCtx.fillStyle = "rgba(30,35,70,0.78)";
+    jumperCtx.beginPath();
+    jumperCtx.ellipse(0, 0, portal.radius * 0.47, portal.radius * 0.78, 0, 0, Math.PI * 2);
+    jumperCtx.fill();
+    jumperCtx.strokeStyle = "rgba(255,255,255,0.72)";
+    jumperCtx.lineWidth = 1.5;
+    jumperCtx.beginPath();
+    jumperCtx.ellipse(0, 0, portal.radius * 0.68, portal.radius, 0, 0, Math.PI * 2);
+    jumperCtx.stroke();
+    jumperCtx.restore();
   }
 
   const goal = jumperPlatforms[jumperPlatforms.length - 1];
