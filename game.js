@@ -196,11 +196,18 @@ function spawnCar() {
 }
 
 function spawnCoin() {
-  const width = canvas.clientWidth;
-  const roadLeft = width * 0.12;
-  const lane = Math.floor(Math.random() * 3);
-  const laneCenter = roadLeft + laneWidth() * (lane + 0.5);
-  coins.push({ x: laneCenter, y: -30, radius: 12 });
+  const coin = { y: -30, radius: 12 };
+  const availableLanes = [0, 1, 2].filter((lane) => {
+    const x = laneCenter(lane);
+    return !cars.some((car) =>
+      Math.abs(car.x - x) < car.width / 2 + coin.radius &&
+      Math.abs(car.y - coin.y) < car.height / 2 + coin.radius
+    );
+  });
+  if (availableLanes.length === 0) return;
+
+  const lane = availableLanes[Math.floor(Math.random() * availableLanes.length)];
+  coins.push({ x: laneCenter(lane), ...coin });
 }
 
 function update(dt) {
