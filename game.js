@@ -1066,10 +1066,45 @@ const birdsScreen = document.getElementById("angryBirdsScreen");
 const birdsCanvas = document.getElementById("birdsCanvas");
 const birdsCtx = birdsCanvas.getContext("2d");
 const birdsScoreEl = document.getElementById("birdsScore");
+const birdsLevelEl = document.getElementById("birdsLevel");
 const birdsLeftEl = document.getElementById("birdsLeft");
 const birdsGameOver = document.getElementById("birdsGameOver");
 const birdsFinalScore = document.getElementById("birdsFinalScore");
 const birdsResultLabel = document.getElementById("birdsResultLabel");
+const birdsReplayButton = document.getElementById("birdsReplay");
+
+const birdsLevels = [
+  {
+    blocks: [[0.68, 36, 18, 72], [0.82, 36, 18, 72], [0.75, 80, 82, 16], [0.75, 117, 18, 58]],
+    pigs: [[0.75, 165, 19]],
+  },
+  {
+    blocks: [[0.66, 36, 18, 72], [0.84, 36, 18, 72], [0.75, 80, 92, 16]],
+    pigs: [[0.70, 107, 17], [0.80, 107, 17]],
+  },
+  {
+    blocks: [
+      [0.65, 36, 18, 72], [0.85, 36, 18, 72], [0.75, 80, 102, 16],
+      [0.69, 115, 18, 54], [0.81, 115, 18, 54], [0.75, 150, 88, 14],
+    ],
+    pigs: [[0.75, 170, 17]],
+  },
+  {
+    blocks: [
+      [0.57, 30, 16, 60], [0.69, 30, 16, 60], [0.63, 66, 74, 14],
+      [0.79, 30, 16, 60], [0.91, 30, 16, 60], [0.85, 66, 74, 14],
+    ],
+    pigs: [[0.63, 84, 16], [0.85, 84, 16]],
+  },
+  {
+    blocks: [
+      [0.64, 40, 18, 80], [0.76, 40, 18, 80], [0.88, 40, 18, 80],
+      [0.76, 89, 116, 18], [0.70, 130, 18, 64], [0.82, 130, 18, 64],
+      [0.76, 167, 94, 16],
+    ],
+    pigs: [[0.72, 188, 17], [0.80, 188, 17]],
+  },
+];
 
 let birdsRunning = false;
 let birdsAnimationId = 0;
@@ -1081,7 +1116,10 @@ let bird = null;
 let birdsBlocks = [];
 let birdsPigs = [];
 let birdsDragging = false;
-let birdsAnchor = { x: 82, y: 0 };
+let birdsAnchor = { x: 115, y: 0 };
+let birdsMaxPull = 96;
+let birdsLevelIndex = 0;
+let birdsWon = false;
 
 function resizeBirds() {
   const rect = birdsCanvas.getBoundingClientRect();
@@ -1109,14 +1147,17 @@ function makeBird() {
   };
 }
 
-function startBirds() {
+function startBirds(levelIndex = 0) {
   cancelAnimationFrame(birdsAnimationId);
+  birdsLevelIndex = Math.max(0, Math.min(levelIndex, birdsLevels.length - 1));
   birdsRunning = true;
   birdsScore = 0;
   birdsLeft = 3;
   birdsWaiting = 0;
   birdsDragging = false;
+  birdsWon = false;
   birdsScoreEl.textContent = "0";
+  birdsLevelEl.textContent = `${birdsLevelIndex + 1} / ${birdsLevels.length}`;
   birdsLeftEl.textContent = "3";
   birdsGameOver.classList.add("hidden");
   birdsScreen.classList.remove("hidden");
@@ -1124,18 +1165,29 @@ function startBirds() {
 
   const height = birdsCanvas.clientHeight || 520;
   const width = birdsCanvas.clientWidth || 360;
-  birdsAnchor = { x: width * 0.23, y: height * 0.72 };
+  birdsAnchor = { x: width * 0.34, y: height * 0.72 };
+  birdsMaxPull = Math.min(108, Math.max(42, birdsAnchor.x - 22));
   bird = makeBird();
   const ground = height * 0.82;
-  birdsBlocks = [
-    { x: width * 0.68, y: ground - 36, w: 18, h: 72, angle: 0, vx: 0, vy: 0, angularVelocity: 0, color: "#b98a55" },
-    { x: width * 0.82, y: ground - 36, w: 18, h: 72, angle: 0, vx: 0, vy: 0, angularVelocity: 0, color: "#b98a55" },
-    { x: width * 0.75, y: ground - 80, w: 82, h: 16, angle: 0, vx: 0, vy: 0, angularVelocity: 0, color: "#c79a61" },
-    { x: width * 0.75, y: ground - 117, w: 18, h: 58, angle: 0, vx: 0, vy: 0, angularVelocity: 0, color: "#b98a55" },
-  ];
-  birdsPigs = [
-    { x: width * 0.75, y: ground - 165, radius: 19, alive: true },
-  ];
+  const scale = Math.min(width / 360, height / 520);
+  const level = birdsLevels[birdsLevelIndex];
+  birdsBlocks = level.blocks.map(([x, aboveGround, w, h], index) => ({
+    x: width * x,
+    y: ground - aboveGround * scale,
+    w: w * scale,
+    h: h * scale,
+    angle: 0,
+    vx: 0,
+    vy: 0,
+    angularVelocity: 0,
+    color: index % 2 === 0 ? "#b98a55" : "#c79a61",
+  }));
+  birdsPigs = level.pigs.map(([x, aboveGround, radius]) => ({
+    x: width * x,
+    y: ground - aboveGround * scale,
+    radius: radius * scale,
+    alive: true,
+  }));
   birdsLastTime = performance.now();
   resizeBirds();
   birdsAnimationId = requestAnimationFrame(birdsLoop);
@@ -1155,9 +1207,16 @@ function launchNextBird() {
 
 function endBirds(won) {
   birdsRunning = false;
+  birdsWon = won;
   cancelAnimationFrame(birdsAnimationId);
-  birdsResultLabel.textContent = won ? "Level complete" : "The pigs escaped";
+  const allLevelsComplete = won && birdsLevelIndex === birdsLevels.length - 1;
+  birdsResultLabel.textContent = allLevelsComplete
+    ? "All levels complete"
+    : won ? "Level complete" : "The pigs escaped";
   birdsFinalScore.textContent = birdsScore;
+  birdsReplayButton.querySelector("span").textContent = won
+    ? allLevelsComplete ? "Play again" : "Next level"
+    : "Replay level";
   birdsGameOver.classList.remove("hidden");
   drawBirds();
 }
@@ -1174,7 +1233,7 @@ function birdsGroundY() {
 birdsCanvas.addEventListener("pointerdown", (event) => {
   if (!birdsRunning || !bird || bird.state !== "ready") return;
   const point = birdsPointerPosition(event);
-  if (Math.hypot(point.x - bird.x, point.y - bird.y) <= 42) {
+  if (Math.hypot(point.x - bird.x, point.y - bird.y) <= 58) {
     birdsDragging = true;
     birdsCanvas.setPointerCapture(event.pointerId);
   }
@@ -1183,11 +1242,10 @@ birdsCanvas.addEventListener("pointerdown", (event) => {
 birdsCanvas.addEventListener("pointermove", (event) => {
   if (!birdsDragging || !bird) return;
   const point = birdsPointerPosition(event);
-  const dx = point.x - birdsAnchor.x;
+  const dx = Math.min(0, point.x - birdsAnchor.x);
   const dy = point.y - birdsAnchor.y;
   const distance = Math.hypot(dx, dy);
-  const maxPull = 62;
-  const scale = distance > maxPull ? maxPull / distance : 1;
+  const scale = distance > birdsMaxPull ? birdsMaxPull / distance : 1;
   bird.x = birdsAnchor.x + dx * scale;
   bird.y = birdsAnchor.y + dy * scale;
 });
@@ -1198,8 +1256,8 @@ birdsCanvas.addEventListener("pointerup", (event) => {
   const dx = birdsAnchor.x - bird.x;
   const dy = birdsAnchor.y - bird.y;
   if (Math.hypot(dx, dy) > 12) {
-    bird.vx = dx * 11;
-    bird.vy = dy * 11;
+    bird.vx = dx * 18;
+    bird.vy = dy * 18;
     bird.state = "flying";
   } else {
     bird.x = birdsAnchor.x;
@@ -1473,13 +1531,22 @@ function birdsLoop(time) {
   if (!birdsRunning) return;
   const dt = Math.min(0.032, (time - birdsLastTime) / 1000);
   birdsLastTime = time;
-  updateBirds(dt);
+  const steps = Math.ceil(dt / 0.008);
+  for (let step = 0; step < steps && birdsRunning; step++) {
+    updateBirds(dt / steps);
+  }
   drawBirds();
   if (birdsRunning) birdsAnimationId = requestAnimationFrame(birdsLoop);
 }
 
 document.getElementById("angryBirdsCard").addEventListener("click", startBirds);
-document.getElementById("birdsReplay").addEventListener("click", startBirds);
+document.getElementById("birdsReplay").addEventListener("click", () => {
+  if (!birdsWon) {
+    startBirds(birdsLevelIndex);
+  } else {
+    startBirds(birdsLevelIndex + 1 < birdsLevels.length ? birdsLevelIndex + 1 : 0);
+  }
+});
 document.getElementById("birdsHomeButton").addEventListener("click", () => {
   birdsRunning = false;
   cancelAnimationFrame(birdsAnimationId);

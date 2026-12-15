@@ -1036,6 +1036,7 @@ h1 {
 }
 
 .birds-score,
+.birds-level,
 .birds-left {
   display: grid;
   gap: 2px;
@@ -1044,6 +1045,7 @@ h1 {
 }
 
 .birds-score span,
+.birds-level span,
 .birds-left span {
   color: #42566a;
   font-size: 9px;
@@ -1052,6 +1054,7 @@ h1 {
 }
 
 .birds-score strong,
+.birds-level strong,
 .birds-left strong {
   color: #17212b;
   font-size: 20px;
