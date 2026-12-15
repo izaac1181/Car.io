@@ -1189,6 +1189,8 @@ function startBirds(levelIndex = 0) {
     x: width * x,
     y: ground - aboveGround * scale,
     radius: radius * scale,
+    vx: 0,
+    vy: 0,
     alive: true,
   }));
   birdsLastTime = performance.now();
@@ -1295,6 +1297,13 @@ function blockBounds(block) {
   };
 }
 
+function defeatBirdPig(pig) {
+  if (!pig.alive) return;
+  pig.alive = false;
+  birdsScore += 500;
+  birdsScoreEl.textContent = birdsScore;
+}
+
 function updateBirdBlocks(dt, ground, width) {
   for (const block of birdsBlocks) {
     block.vy += 900 * dt;
@@ -1353,6 +1362,69 @@ function updateBirdBlocks(dt, ground, width) {
   }
 }
 
+function updateBirdPigs(dt, ground, width) {
+  const fatalImpactSpeed = 420;
+
+  for (const pig of birdsPigs) {
+    if (!pig.alive) continue;
+
+    const previousX = pig.x;
+    const previousY = pig.y;
+    pig.vy += 900 * dt;
+    pig.x += pig.vx * dt;
+    pig.y += pig.vy * dt;
+
+    for (const block of birdsBlocks) {
+      const bounds = blockBounds(block);
+      const offsetX = pig.x - block.x;
+      const offsetY = pig.y - block.y;
+      const overlapX = bounds.halfWidth + pig.radius - Math.abs(offsetX);
+      const overlapY = bounds.halfHeight + pig.radius - Math.abs(offsetY);
+      if (overlapX <= 0 || overlapY <= 0) continue;
+
+      const impactSpeed = Math.hypot(pig.vx - block.vx, pig.vy - block.vy);
+      if (impactSpeed > fatalImpactSpeed) {
+        defeatBirdPig(pig);
+        break;
+      }
+
+      const blockTop = block.y - bounds.halfHeight;
+      const wasAbove = previousY + pig.radius <= blockTop + Math.max(4, Math.abs(block.vy) * dt);
+      if (wasAbove && pig.vy >= block.vy) {
+        pig.y = blockTop - pig.radius;
+        pig.vx = block.vx;
+        pig.vy = block.vy;
+      } else if (overlapX < overlapY) {
+        pig.x += Math.sign(offsetX || previousX - block.x) * overlapX;
+        pig.vx = block.vx;
+      } else {
+        pig.y += Math.sign(offsetY || 1) * overlapY;
+        pig.vy = block.vy;
+      }
+    }
+
+    if (!pig.alive) continue;
+    if (pig.x - pig.radius < 0 || pig.x + pig.radius > width) {
+      if (Math.abs(pig.vx) > fatalImpactSpeed) {
+        defeatBirdPig(pig);
+        continue;
+      }
+      pig.x = Math.max(pig.radius, Math.min(width - pig.radius, pig.x));
+      pig.vx = 0;
+    }
+    if (pig.y + pig.radius >= ground) {
+      if (Math.abs(pig.vy) > fatalImpactSpeed) {
+        defeatBirdPig(pig);
+        continue;
+      }
+      pig.y = ground - pig.radius;
+      pig.vy = 0;
+    }
+
+    pig.vx *= Math.exp(-1.8 * dt);
+  }
+}
+
 function updateBirds(dt) {
   if (!bird) return;
   const width = birdsCanvas.clientWidth;
@@ -1366,9 +1438,7 @@ function updateBirds(dt) {
     for (const pig of birdsPigs) {
       if (!pig.alive) continue;
       if (Math.hypot(bird.x - pig.x, bird.y - pig.y) < bird.radius + pig.radius) {
-        pig.alive = false;
-        birdsScore += 500;
-        birdsScoreEl.textContent = birdsScore;
+        defeatBirdPig(pig);
         bird.vx *= 0.72;
         bird.vy *= -0.35;
       }
@@ -1413,17 +1483,18 @@ function updateBirds(dt) {
       birdsWaiting = 0.85;
     }
 
-    if (birdsPigs.every((pig) => !pig.alive)) {
-      birdsScore += birdsLeft * 150;
-      birdsScoreEl.textContent = birdsScore;
-      endBirds(true);
-      return;
-    }
   } else if (bird.state === "spent") {
     birdsWaiting -= dt;
     if (birdsWaiting <= 0) launchNextBird();
   }
   updateBirdBlocks(dt, ground, width);
+  updateBirdPigs(dt, ground, width);
+
+  if (birdsPigs.every((pig) => !pig.alive)) {
+    birdsScore += birdsLeft * 150;
+    birdsScoreEl.textContent = birdsScore;
+    endBirds(true);
+  }
 }
 
 function drawBirds() {
