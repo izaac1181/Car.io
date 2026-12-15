@@ -96,6 +96,25 @@
               <b aria-hidden="true">›</b>
             </div>
           </button>
+          <button id="blockBlastCard" class="game-card" type="button" aria-label="Play Block Blast">
+            <div class="game-card-art blockblast-card-art" aria-hidden="true">
+              <span class="blockblast-preview-cell cell-a"></span>
+              <span class="blockblast-preview-cell cell-b"></span>
+              <span class="blockblast-preview-cell cell-c"></span>
+              <span class="blockblast-preview-cell cell-d"></span>
+              <span class="blockblast-preview-cell cell-e"></span>
+              <span class="blockblast-preview-cell cell-f"></span>
+              <span class="blockblast-preview-cell cell-g"></span>
+              <span class="blockblast-preview-cell cell-h"></span>
+            </div>
+            <div class="game-card-copy">
+              <div>
+                <span class="game-card-tag">Available</span>
+                <strong>Block Blast</strong>
+              </div>
+              <b aria-hidden="true">›</b>
+            </div>
+          </button>
           <button id="snakeCard" class="game-card" type="button" aria-label="Play Classic Snake">
             <div class="game-card-art snake-card-art" aria-hidden="true">
               <span class="snake-preview-snake"></span>
@@ -199,6 +218,35 @@
           <p class="eyebrow">Game over</p>
           <h2 id="tetrisFinalScore">0</h2>
           <button id="tetrisReplay" type="button" class="start-button">
+            <span>Play again</span>
+            <b aria-hidden="true">↻</b>
+          </button>
+        </div>
+      </section>
+
+      <section id="blockBlastScreen" class="overlay blockblast-screen hidden" aria-label="Block Blast">
+        <header class="blockblast-header">
+          <button id="blockBlastHomeButton" class="back-button blockblast-back" type="button" aria-label="Back to games">
+            <span aria-hidden="true">‹</span> Games
+          </button>
+          <div class="blockblast-score">
+            <span>Score</span>
+            <strong id="blockBlastScore">0</strong>
+          </div>
+          <div class="blockblast-best">
+            <span>Best</span>
+            <strong id="blockBlastBest">0</strong>
+          </div>
+          <div class="blockblast-lines">
+            <span>Lines</span>
+            <strong id="blockBlastLines">0</strong>
+          </div>
+        </header>
+        <canvas id="blockBlastCanvas" aria-label="Block Blast board. Drag shapes onto the grid to fill rows and columns."></canvas>
+        <div id="blockBlastGameOver" class="blockblast-game-over hidden">
+          <p class="eyebrow">No more moves</p>
+          <h2 id="blockBlastFinalScore">0</h2>
+          <button id="blockBlastReplay" type="button" class="start-button">
             <span>Play again</span>
             <b aria-hidden="true">↻</b>
           </button>

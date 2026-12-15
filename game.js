@@ -806,6 +806,480 @@ window.addEventListener("keydown", (event) => {
   if (event.key === "ArrowUp" || event.key === " ") rotateTetris();
 });
 
+const blockBlastScreen = document.getElementById("blockBlastScreen");
+const blockBlastCanvas = document.getElementById("blockBlastCanvas");
+const blockBlastCtx = blockBlastCanvas.getContext("2d");
+const blockBlastScoreEl = document.getElementById("blockBlastScore");
+const blockBlastBestEl = document.getElementById("blockBlastBest");
+const blockBlastLinesEl = document.getElementById("blockBlastLines");
+const blockBlastGameOver = document.getElementById("blockBlastGameOver");
+const blockBlastFinalScore = document.getElementById("blockBlastFinalScore");
+
+const BLOCK_BLAST_SIZE = 10;
+const blockBlastColors = ["#65d8c2", "#ffc84a", "#ff718f", "#8d79e8", "#65a8ff", "#ff9860"];
+const blockBlastShapes = [
+  [[0, 0]],
+  [[0, 0], [1, 0]],
+  [[0, 0], [1, 0], [2, 0]],
+  [[0, 0], [1, 0], [2, 0], [3, 0]],
+  [[0, 0], [0, 1], [0, 2]],
+  [[0, 0], [0, 1], [0, 2], [0, 3]],
+  [[0, 0], [1, 0], [0, 1], [1, 1]],
+  [[0, 0], [1, 0], [0, 1], [1, 1], [0, 2], [1, 2]],
+  [[0, 0], [1, 0], [2, 0], [0, 1]],
+  [[0, 0], [1, 0], [2, 0], [2, 1]],
+  [[0, 0], [0, 1], [1, 1], [2, 1]],
+  [[2, 0], [0, 1], [1, 1], [2, 1]],
+  [[0, 0], [0, 1], [1, 1], [1, 2]],
+  [[1, 0], [0, 1], [1, 1], [2, 1]],
+  [[0, 0], [1, 0], [1, 1], [2, 1]],
+  [[0, 0], [1, 0], [2, 0], [0, 1], [1, 1], [2, 1]],
+];
+let blockBlastBoard = [];
+let blockBlastHand = [];
+let blockBlastScore = 0;
+let blockBlastLines = 0;
+let blockBlastBest = Math.max(0, Number(localStorage.getItem("blockBlastBest")) || 0);
+let blockBlastRunning = false;
+let blockBlastAnimationId = 0;
+let blockBlastLastTime = 0;
+let blockBlastDrag = null;
+let blockBlastPointer = null;
+let blockBlastClearing = null;
+let blockBlastParticles = [];
+let blockBlastCombo = null;
+
+function emptyBlockBlastBoard() {
+  return Array.from({ length: BLOCK_BLAST_SIZE }, () =>
+    Array(BLOCK_BLAST_SIZE).fill(null),
+  );
+}
+
+function randomBlockBlastPiece() {
+  const cells = blockBlastShapes[Math.floor(Math.random() * blockBlastShapes.length)];
+  return {
+    cells: cells.map(([x, y]) => [x, y]),
+    color: blockBlastColors[Math.floor(Math.random() * blockBlastColors.length)],
+  };
+}
+
+function blockBlastLayout() {
+  const width = blockBlastCanvas.clientWidth;
+  const height = blockBlastCanvas.clientHeight;
+  const cell = Math.max(1, Math.min((width - 28) / BLOCK_BLAST_SIZE, (height - 170) / BLOCK_BLAST_SIZE));
+  const boardSize = cell * BLOCK_BLAST_SIZE;
+  const boardX = (width - boardSize) / 2;
+  const boardY = 30;
+  return {
+    width,
+    height,
+    cell,
+    boardSize,
+    boardX,
+    boardY,
+    trayY: boardY + boardSize + 24,
+  };
+}
+
+function resizeBlockBlast() {
+  const rect = blockBlastCanvas.getBoundingClientRect();
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  blockBlastCanvas.width = Math.round(rect.width * dpr);
+  blockBlastCanvas.height = Math.round(rect.height * dpr);
+  blockBlastCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  drawBlockBlast();
+}
+
+function canPlaceBlockBlast(piece, startX, startY) {
+  return piece.cells.every(([x, y]) => {
+    const boardX = startX + x;
+    const boardY = startY + y;
+    return boardX >= 0 && boardX < BLOCK_BLAST_SIZE &&
+      boardY >= 0 && boardY < BLOCK_BLAST_SIZE &&
+      !blockBlastBoard[boardY][boardX];
+  });
+}
+
+function updateBlockBlastHud() {
+  if (blockBlastScore > blockBlastBest) {
+    blockBlastBest = blockBlastScore;
+    localStorage.setItem("blockBlastBest", String(blockBlastBest));
+  }
+  blockBlastScoreEl.textContent = blockBlastScore;
+  blockBlastBestEl.textContent = blockBlastBest;
+  blockBlastLinesEl.textContent = blockBlastLines;
+}
+
+function refillBlockBlastHand() {
+  blockBlastHand = [randomBlockBlastPiece(), randomBlockBlastPiece(), randomBlockBlastPiece()];
+}
+
+function blockBlastHasMoves() {
+  for (const piece of blockBlastHand) {
+    if (!piece) continue;
+    for (let y = 0; y < BLOCK_BLAST_SIZE; y++) {
+      for (let x = 0; x < BLOCK_BLAST_SIZE; x++) {
+        if (canPlaceBlockBlast(piece, x, y)) return true;
+      }
+    }
+  }
+  return false;
+}
+
+function endBlockBlast() {
+  blockBlastRunning = false;
+  cancelAnimationFrame(blockBlastAnimationId);
+  blockBlastFinalScore.textContent = blockBlastScore;
+  blockBlastGameOver.classList.remove("hidden");
+  drawBlockBlast();
+}
+
+function finishBlockBlastPlacement() {
+  if (blockBlastHand.every((piece) => !piece)) refillBlockBlastHand();
+  if (!blockBlastHasMoves()) endBlockBlast();
+}
+
+function addBlockBlastParticles(cell, layout, now) {
+  const centerX = layout.boardX + (cell.x + 0.5) * layout.cell;
+  const centerY = layout.boardY + (cell.y + 0.5) * layout.cell;
+  for (let i = 0; i < 4; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const speed = 45 + Math.random() * 150;
+    blockBlastParticles.push({
+      x: centerX,
+      y: centerY,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed - 35,
+      size: 2 + Math.random() * 4,
+      angle: Math.random() * Math.PI,
+      spin: (Math.random() - 0.5) * 12,
+      age: 0,
+      lifetime: 0.35 + Math.random() * 0.35,
+      color: cell.color,
+      startedAt: now,
+    });
+  }
+}
+
+function placeBlockBlastPiece(startX, startY) {
+  if (!blockBlastDrag) return;
+  const { piece, handIndex } = blockBlastDrag;
+  if (!canPlaceBlockBlast(piece, startX, startY)) return;
+
+  for (const [x, y] of piece.cells) {
+    blockBlastBoard[startY + y][startX + x] = piece.color;
+  }
+  blockBlastHand[handIndex] = null;
+  blockBlastScore += piece.cells.length * 10;
+
+  const fullRows = blockBlastBoard
+    .map((row, y) => row.every(Boolean) ? y : -1)
+    .filter((y) => y >= 0);
+  const fullColumns = Array.from({ length: BLOCK_BLAST_SIZE }, (_, x) => x)
+    .filter((x) => blockBlastBoard.every((row) => row[x]));
+  const clearingCells = new Map();
+  for (const y of fullRows) {
+    for (let x = 0; x < BLOCK_BLAST_SIZE; x++) {
+      clearingCells.set(`${x},${y}`, { x, y, color: blockBlastBoard[y][x] });
+    }
+  }
+  for (const x of fullColumns) {
+    for (let y = 0; y < BLOCK_BLAST_SIZE; y++) {
+      clearingCells.set(`${x},${y}`, { x, y, color: blockBlastBoard[y][x] });
+    }
+  }
+
+  const clearedLineCount = fullRows.length + fullColumns.length;
+  if (clearedLineCount) {
+    blockBlastLines += clearedLineCount;
+    blockBlastScore += clearedLineCount * clearedLineCount * 100;
+    const layout = blockBlastLayout();
+    const now = performance.now();
+    const cells = [...clearingCells.values()].map((cell) => ({
+      ...cell,
+      delay: (Math.abs(cell.x - 4.5) + Math.abs(cell.y - 4.5)) * 7,
+    }));
+    for (const cell of cells) addBlockBlastParticles(cell, layout, now);
+    blockBlastClearing = { cells, startedAt: now, duration: 300 };
+    blockBlastCombo = {
+      text: clearedLineCount > 1 ? `${clearedLineCount} LINES!` : "LINE CLEAR!",
+      startedAt: now,
+    };
+  } else {
+    finishBlockBlastPlacement();
+  }
+  updateBlockBlastHud();
+}
+
+function startBlockBlast() {
+  cancelAnimationFrame(blockBlastAnimationId);
+  blockBlastBoard = emptyBlockBlastBoard();
+  refillBlockBlastHand();
+  blockBlastScore = 0;
+  blockBlastLines = 0;
+  blockBlastDrag = null;
+  blockBlastPointer = null;
+  blockBlastClearing = null;
+  blockBlastParticles = [];
+  blockBlastCombo = null;
+  blockBlastRunning = true;
+  blockBlastLastTime = performance.now();
+  updateBlockBlastHud();
+  blockBlastGameOver.classList.add("hidden");
+  blockBlastScreen.classList.remove("hidden");
+  homeScreen.classList.add("hidden");
+  void blockBlastCanvas.offsetHeight;
+  resizeBlockBlast();
+  blockBlastAnimationId = requestAnimationFrame(blockBlastLoop);
+}
+
+function blockBlastLoop(time) {
+  if (!blockBlastRunning) return;
+  const dt = Math.min(0.05, (time - blockBlastLastTime) / 1000);
+  blockBlastLastTime = time;
+  for (const particle of blockBlastParticles) {
+    particle.age += dt;
+    particle.x += particle.vx * dt;
+    particle.y += particle.vy * dt;
+    particle.vy += 260 * dt;
+    particle.vx *= Math.exp(-1.6 * dt);
+    particle.angle += particle.spin * dt;
+  }
+  blockBlastParticles = blockBlastParticles.filter((particle) => particle.age < particle.lifetime);
+
+  if (blockBlastClearing) {
+    const elapsed = time - blockBlastClearing.startedAt;
+    if (elapsed >= blockBlastClearing.duration + 75) {
+      for (const cell of blockBlastClearing.cells) {
+        blockBlastBoard[cell.y][cell.x] = null;
+      }
+      blockBlastClearing = null;
+      finishBlockBlastPlacement();
+    }
+  }
+  drawBlockBlast(time);
+  if (blockBlastRunning) blockBlastAnimationId = requestAnimationFrame(blockBlastLoop);
+}
+
+function drawBlockBlastCell(x, y, color, size, alpha = 1, scale = 1) {
+  const gap = Math.max(1.5, size * 0.09);
+  const inset = (size - size * scale) / 2;
+  const left = x + gap + inset;
+  const top = y + gap + inset;
+  const side = Math.max(0, size - gap * 2 - inset * 2);
+  blockBlastCtx.save();
+  blockBlastCtx.globalAlpha = alpha;
+  blockBlastCtx.fillStyle = color;
+  blockBlastCtx.shadowColor = color;
+  blockBlastCtx.shadowBlur = Math.min(12, size * 0.24);
+  blockBlastCtx.beginPath();
+  blockBlastCtx.roundRect(left, top, side, side, Math.min(6, side * 0.22));
+  blockBlastCtx.fill();
+  blockBlastCtx.shadowBlur = 0;
+  blockBlastCtx.fillStyle = "rgba(255,255,255,0.2)";
+  blockBlastCtx.beginPath();
+  blockBlastCtx.roundRect(left + side * 0.12, top + side * 0.1, side * 0.76, Math.max(1, side * 0.13), 3);
+  blockBlastCtx.fill();
+  blockBlastCtx.restore();
+}
+
+function blockBlastDragPosition(layout) {
+  if (!blockBlastDrag || !blockBlastPointer) return null;
+  const { piece } = blockBlastDrag;
+  const maxX = Math.max(...piece.cells.map(([x]) => x));
+  const maxY = Math.max(...piece.cells.map(([, y]) => y));
+  const anchorX = Math.floor(maxX / 2);
+  const anchorY = Math.floor(maxY / 2);
+  const startX = Math.floor((blockBlastPointer.x - layout.boardX) / layout.cell) - anchorX;
+  const startY = Math.floor((blockBlastPointer.y - layout.boardY) / layout.cell) - anchorY;
+  return { startX, startY, valid: canPlaceBlockBlast(piece, startX, startY) };
+}
+
+function drawBlockBlast(time = performance.now()) {
+  const layout = blockBlastLayout();
+  const { width, height, cell, boardX, boardY, trayY } = layout;
+  if (!width || !height) return;
+
+  const background = blockBlastCtx.createLinearGradient(0, 0, width, height);
+  background.addColorStop(0, "#17182a");
+  background.addColorStop(1, "#101321");
+  blockBlastCtx.fillStyle = background;
+  blockBlastCtx.fillRect(0, 0, width, height);
+  blockBlastCtx.fillStyle = "rgba(255,255,255,0.62)";
+  blockBlastCtx.font = "800 10px system-ui, sans-serif";
+  blockBlastCtx.textAlign = "center";
+  blockBlastCtx.fillText("DRAG SHAPES · FILL A ROW OR COLUMN", width / 2, 18);
+
+  blockBlastCtx.fillStyle = "#1b1d30";
+  blockBlastCtx.beginPath();
+  blockBlastCtx.roundRect(boardX - 5, boardY - 5, cell * BLOCK_BLAST_SIZE + 10, cell * BLOCK_BLAST_SIZE + 10, 14);
+  blockBlastCtx.fill();
+  const clearingPositions = new Set(
+    blockBlastClearing?.cells.map(({ x, y }) => `${x},${y}`) || [],
+  );
+  for (let y = 0; y < BLOCK_BLAST_SIZE; y++) {
+    for (let x = 0; x < BLOCK_BLAST_SIZE; x++) {
+      const left = boardX + x * cell;
+      const top = boardY + y * cell;
+      blockBlastCtx.fillStyle = (x + y) % 2 === 0 ? "#272a40" : "#23263a";
+      blockBlastCtx.beginPath();
+      blockBlastCtx.roundRect(left + 1, top + 1, cell - 2, cell - 2, Math.min(5, cell * 0.16));
+      blockBlastCtx.fill();
+      if (blockBlastBoard[y][x] && !clearingPositions.has(`${x},${y}`)) {
+        drawBlockBlastCell(left, top, blockBlastBoard[y][x], cell);
+      }
+    }
+  }
+
+  if (blockBlastClearing) {
+    const elapsed = time - blockBlastClearing.startedAt;
+    const flash = Math.max(0, 1 - elapsed / 260);
+    blockBlastCtx.fillStyle = `rgba(191,169,255,${flash * 0.12})`;
+    blockBlastCtx.fillRect(boardX, boardY, cell * BLOCK_BLAST_SIZE, cell * BLOCK_BLAST_SIZE);
+    for (const clearingCell of blockBlastClearing.cells) {
+      const progress = Math.max(0, Math.min(1, (elapsed - clearingCell.delay) / blockBlastClearing.duration));
+      const eased = 1 - (1 - progress) ** 3;
+      const scale = 1 + Math.sin(progress * Math.PI) * 0.2 - eased * 0.82;
+      const alpha = 1 - eased;
+      const left = boardX + clearingCell.x * cell;
+      const top = boardY + clearingCell.y * cell;
+      drawBlockBlastCell(left, top, clearingCell.color, cell, alpha, scale);
+      if (progress < 0.72) {
+        blockBlastCtx.strokeStyle = `rgba(255,255,255,${(1 - progress / 0.72) * 0.65})`;
+        blockBlastCtx.lineWidth = Math.max(1, cell * 0.035);
+        blockBlastCtx.beginPath();
+        blockBlastCtx.arc(left + cell / 2, top + cell / 2, cell * (0.18 + progress * 0.35), 0, Math.PI * 2);
+        blockBlastCtx.stroke();
+      }
+    }
+  }
+
+  const slotTop = trayY + 18;
+  const slotHeight = Math.max(0, height - slotTop - 8);
+  const slotWidth = width / 3;
+  blockBlastCtx.fillStyle = "rgba(255,255,255,0.58)";
+  blockBlastCtx.font = "800 9px system-ui, sans-serif";
+  blockBlastCtx.textAlign = "center";
+  blockBlastCtx.fillText("YOUR BLOCKS", width / 2, trayY + 10);
+  blockBlastHand.forEach((piece, index) => {
+    const slotX = index * slotWidth;
+    blockBlastCtx.fillStyle = blockBlastDrag?.handIndex === index
+      ? "rgba(112,103,211,0.26)"
+      : "rgba(255,255,255,0.035)";
+    blockBlastCtx.beginPath();
+    blockBlastCtx.roundRect(slotX + 5, slotTop, slotWidth - 10, slotHeight, 12);
+    blockBlastCtx.fill();
+    if (!piece) return;
+
+    const maxX = Math.max(...piece.cells.map(([x]) => x));
+    const maxY = Math.max(...piece.cells.map(([, y]) => y));
+    const miniCell = Math.max(1, Math.min(22, (slotWidth - 34) / (maxX + 1), (slotHeight - 16) / (maxY + 1)));
+    const shapeWidth = (maxX + 1) * miniCell;
+    const shapeHeight = (maxY + 1) * miniCell;
+    const originX = slotX + (slotWidth - shapeWidth) / 2;
+    const originY = slotTop + (slotHeight - shapeHeight) / 2;
+    if (blockBlastDrag?.handIndex !== index) {
+      for (const [x, y] of piece.cells) {
+        drawBlockBlastCell(originX + x * miniCell, originY + y * miniCell, piece.color, miniCell);
+      }
+    }
+  });
+
+  const dragPosition = blockBlastDragPosition(layout);
+  if (dragPosition && blockBlastPointer.y < trayY) {
+    const { piece } = blockBlastDrag;
+    for (const [x, y] of piece.cells) {
+      const drawX = boardX + (dragPosition.startX + x) * cell;
+      const drawY = boardY + (dragPosition.startY + y) * cell;
+      drawBlockBlastCell(drawX, drawY, dragPosition.valid ? piece.color : "#ff5268", cell, 0.58, 0.92);
+    }
+  }
+
+  for (const particle of blockBlastParticles) {
+    const alpha = 1 - particle.age / particle.lifetime;
+    blockBlastCtx.save();
+    blockBlastCtx.globalAlpha = alpha;
+    blockBlastCtx.translate(particle.x, particle.y);
+    blockBlastCtx.rotate(particle.angle);
+    blockBlastCtx.fillStyle = particle.color;
+    blockBlastCtx.shadowColor = particle.color;
+    blockBlastCtx.shadowBlur = 8;
+    blockBlastCtx.fillRect(-particle.size / 2, -particle.size / 2, particle.size, particle.size * 1.8);
+    blockBlastCtx.restore();
+  }
+
+  if (blockBlastCombo) {
+    const age = time - blockBlastCombo.startedAt;
+    if (age < 850) {
+      const fade = Math.max(0, 1 - age / 850);
+      blockBlastCtx.save();
+      blockBlastCtx.globalAlpha = fade;
+      blockBlastCtx.fillStyle = "#fff4a8";
+      blockBlastCtx.shadowColor = "#8f70ff";
+      blockBlastCtx.shadowBlur = 18;
+      blockBlastCtx.font = `1000 ${Math.round(20 + (1 - fade) * 9)}px system-ui, sans-serif`;
+      blockBlastCtx.textAlign = "center";
+      blockBlastCtx.fillText(blockBlastCombo.text, width / 2, boardY + cell * 5 + 7);
+      blockBlastCtx.restore();
+    } else {
+      blockBlastCombo = null;
+    }
+  }
+}
+
+function blockBlastPointerPosition(event) {
+  const rect = blockBlastCanvas.getBoundingClientRect();
+  return { x: event.clientX - rect.left, y: event.clientY - rect.top };
+}
+
+blockBlastCanvas.addEventListener("pointerdown", (event) => {
+  if (!blockBlastRunning || blockBlastClearing) return;
+  const point = blockBlastPointerPosition(event);
+  const layout = blockBlastLayout();
+  if (point.y < layout.trayY) return;
+  const handIndex = Math.floor(point.x / (layout.width / 3));
+  const piece = blockBlastHand[handIndex];
+  if (!piece) return;
+  blockBlastDrag = { piece, handIndex };
+  blockBlastPointer = point;
+  blockBlastCanvas.setPointerCapture(event.pointerId);
+  event.preventDefault();
+});
+
+blockBlastCanvas.addEventListener("pointermove", (event) => {
+  if (!blockBlastDrag) return;
+  blockBlastPointer = blockBlastPointerPosition(event);
+});
+
+blockBlastCanvas.addEventListener("pointerup", (event) => {
+  if (!blockBlastDrag) return;
+  blockBlastPointer = blockBlastPointerPosition(event);
+  const position = blockBlastDragPosition(blockBlastLayout());
+  if (position && blockBlastPointer.y < blockBlastLayout().trayY) {
+    placeBlockBlastPiece(position.startX, position.startY);
+  }
+  blockBlastDrag = null;
+  blockBlastPointer = null;
+  drawBlockBlast();
+});
+
+blockBlastCanvas.addEventListener("pointercancel", () => {
+  blockBlastDrag = null;
+  blockBlastPointer = null;
+});
+
+document.getElementById("blockBlastCard").addEventListener("click", startBlockBlast);
+document.getElementById("blockBlastReplay").addEventListener("click", startBlockBlast);
+document.getElementById("blockBlastHomeButton").addEventListener("click", () => {
+  blockBlastRunning = false;
+  cancelAnimationFrame(blockBlastAnimationId);
+  blockBlastScreen.classList.add("hidden");
+  homeScreen.classList.remove("hidden");
+});
+window.addEventListener("resize", () => {
+  if (!blockBlastScreen.classList.contains("hidden")) resizeBlockBlast();
+});
+
 const snakeScreen = document.getElementById("snakeScreen");
 const snakeCanvas = document.getElementById("snakeCanvas");
 const snakeCtx = snakeCanvas.getContext("2d");
