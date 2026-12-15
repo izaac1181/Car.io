@@ -12,7 +12,7 @@ html, body {
   margin: 0;
   overflow: hidden;
   overscroll-behavior: none;
-  touch-action: none;
+  touch-action: pan-y;
 }
 
 body {
@@ -144,6 +144,7 @@ canvas {
 .home-screen {
   justify-content: flex-start;
   align-items: stretch;
+  touch-action: pan-y;
   padding:
     max(28px, env(safe-area-inset-top))
     24px
@@ -195,7 +196,10 @@ canvas {
   display: grid;
   gap: 14px;
   overflow-y: auto;
+  min-height: 0;
   padding-bottom: 4px;
+  touch-action: pan-y;
+  overscroll-behavior-y: contain;
 }
 
 .tetris-card-art {
