@@ -2190,3 +2190,320 @@ document.getElementById("birdsHomeButton").addEventListener("click", () => {
 window.addEventListener("resize", () => {
   if (!birdsScreen.classList.contains("hidden")) resizeBirds();
 });
+
+const jumperScreen = document.getElementById("jumperScreen");
+const jumperCanvas = document.getElementById("jumperCanvas");
+const jumperCtx = jumperCanvas.getContext("2d");
+const jumperLevelEl = document.getElementById("jumperLevel");
+const jumperComplete = document.getElementById("jumperComplete");
+const jumperCompleteTitle = document.getElementById("jumperCompleteTitle");
+const jumperCompleteMessage = document.getElementById("jumperCompleteMessage");
+const jumperNextButton = document.getElementById("jumperNextButton");
+const JUMPER_LEVELS = [
+  { platforms: [[0, 0.83, 0.22], [0.28, 0.71, 0.19], [0.55, 0.59, 0.18], [0.82, 0.75, 0.18]] },
+  { platforms: [[0, 0.84, 0.19], [0.23, 0.72, 0.15], [0.44, 0.62, 0.17], [0.67, 0.72, 0.14], [0.85, 0.55, 0.15]] },
+  { platforms: [[0, 0.84, 0.18], [0.21, 0.70, 0.14], [0.41, 0.55, 0.17], [0.64, 0.65, 0.14], [0.83, 0.49, 0.17]] },
+  { platforms: [[0, 0.84, 0.2], [0.23, 0.76, 0.13], [0.42, 0.63, 0.16], [0.64, 0.52, 0.13], [0.83, 0.72, 0.17]] },
+  { platforms: [[0, 0.85, 0.19], [0.22, 0.71, 0.14], [0.42, 0.58, 0.13], [0.61, 0.67, 0.13], [0.79, 0.52, 0.2]] },
+  { platforms: [[0, 0.85, 0.16], [0.19, 0.73, 0.13], [0.38, 0.6, 0.13], [0.57, 0.48, 0.13], [0.74, 0.63, 0.11], [0.87, 0.43, 0.13]] },
+  { platforms: [[0, 0.85, 0.17], [0.2, 0.74, 0.11], [0.37, 0.62, 0.12], [0.54, 0.5, 0.11], [0.7, 0.62, 0.11], [0.85, 0.48, 0.15]] },
+  { platforms: [[0, 0.85, 0.15], [0.18, 0.73, 0.11], [0.34, 0.61, 0.11], [0.5, 0.49, 0.11], [0.66, 0.61, 0.11], [0.81, 0.46, 0.19]] },
+];
+const jumperControls = { left: false, right: false };
+let jumperLevelIndex = 0;
+let jumperRunning = false;
+let jumperAnimationId = 0;
+let jumperLastTime = 0;
+let jumperPlatforms = [];
+let jumperPlayer = { x: 0, y: 0, vx: 0, vy: 0, width: 28, height: 38, grounded: false };
+
+function resizeJumper() {
+  const rect = jumperCanvas.getBoundingClientRect();
+  const oldWidth = jumperCanvas.clientWidth;
+  const oldHeight = jumperCanvas.clientHeight;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  jumperCanvas.width = Math.round(rect.width * dpr);
+  jumperCanvas.height = Math.round(rect.height * dpr);
+  jumperCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  if (oldWidth && oldHeight && jumperPlayer.y) {
+    jumperPlayer.x *= rect.width / oldWidth;
+    jumperPlayer.y *= rect.height / oldHeight;
+    jumperPlayer.vx *= rect.width / oldWidth;
+    jumperPlayer.vy *= rect.height / oldHeight;
+  }
+  jumperPlayer.width = Math.max(22, Math.min(32, rect.width * 0.075));
+  jumperPlayer.height = jumperPlayer.width * 1.35;
+  jumperPlatforms = JUMPER_LEVELS[jumperLevelIndex].platforms.map(([x, y, width]) => ({
+    x: rect.width * x,
+    y: rect.height * y,
+    width: rect.width * width,
+  }));
+  if (!jumperPlayer.y) resetJumperPlayer();
+  drawJumper();
+}
+
+function resetJumperPlayer() {
+  const start = jumperPlatforms[0];
+  if (!start) return;
+  jumperPlayer.x = start.x + Math.min(start.width * 0.42, 34);
+  jumperPlayer.y = start.y - jumperPlayer.height;
+  jumperPlayer.vx = 0;
+  jumperPlayer.vy = 0;
+  jumperPlayer.grounded = true;
+}
+
+function startJumper(levelIndex = jumperLevelIndex) {
+  cancelAnimationFrame(jumperAnimationId);
+  jumperLevelIndex = Math.max(0, Math.min(levelIndex, JUMPER_LEVELS.length - 1));
+  jumperRunning = true;
+  jumperControls.left = false;
+  jumperControls.right = false;
+  jumperLevelEl.textContent = `${jumperLevelIndex + 1} / ${JUMPER_LEVELS.length}`;
+  jumperComplete.classList.add("hidden");
+  jumperScreen.classList.remove("hidden");
+  homeScreen.classList.add("hidden");
+  void jumperCanvas.offsetHeight;
+  resizeJumper();
+  resetJumperPlayer();
+  jumperLastTime = performance.now();
+  jumperAnimationId = requestAnimationFrame(jumperLoop);
+}
+
+function jumperJump() {
+  if (jumperRunning && jumperPlayer.grounded) {
+    jumperPlayer.vy = -Math.max(500, jumperCanvas.clientHeight * 1.05);
+    jumperPlayer.grounded = false;
+  }
+}
+
+function finishJumperLevel() {
+  jumperRunning = false;
+  cancelAnimationFrame(jumperAnimationId);
+  jumperControls.left = false;
+  jumperControls.right = false;
+  const unlocked = Math.max(
+    Number(localStorage.getItem("nightDriverJumperUnlocked") || 1),
+    jumperLevelIndex + 2,
+  );
+  localStorage.setItem("nightDriverJumperUnlocked", String(Math.min(unlocked, JUMPER_LEVELS.length)));
+  const isFinalLevel = jumperLevelIndex === JUMPER_LEVELS.length - 1;
+  jumperCompleteTitle.textContent = isFinalLevel ? "All 8 levels complete!" : "Level complete!";
+  jumperCompleteMessage.textContent = isFinalLevel
+    ? "You made it through every platform."
+    : "The door to the next level is open.";
+  jumperNextButton.querySelector("span").textContent = isFinalLevel ? "Play again" : "Next level";
+  jumperComplete.classList.remove("hidden");
+  drawJumper();
+}
+
+function updateJumper(dt) {
+  const width = jumperCanvas.clientWidth;
+  const height = jumperCanvas.clientHeight;
+  const previousBottom = jumperPlayer.y + jumperPlayer.height;
+  const direction = Number(jumperControls.right) - Number(jumperControls.left);
+  jumperPlayer.vx = direction * Math.max(170, width * 0.56);
+  jumperPlayer.x += jumperPlayer.vx * dt;
+  jumperPlayer.x = Math.max(0, Math.min(width - jumperPlayer.width, jumperPlayer.x));
+  jumperPlayer.vy += Math.max(1200, height * 2.45) * dt;
+  jumperPlayer.y += jumperPlayer.vy * dt;
+  jumperPlayer.grounded = false;
+
+  if (jumperPlayer.vy >= 0) {
+    for (const platform of jumperPlatforms) {
+      const bottom = jumperPlayer.y + jumperPlayer.height;
+      const overlapsX = jumperPlayer.x + jumperPlayer.width > platform.x &&
+        jumperPlayer.x < platform.x + platform.width;
+      if (overlapsX && previousBottom <= platform.y + 2 && bottom >= platform.y) {
+        jumperPlayer.y = platform.y - jumperPlayer.height;
+        jumperPlayer.vy = 0;
+        jumperPlayer.grounded = true;
+        break;
+      }
+    }
+  }
+
+  const goalPlatform = jumperPlatforms[jumperPlatforms.length - 1];
+  const doorWidth = Math.max(24, width * 0.075);
+  const doorHeight = Math.max(42, height * 0.105);
+  const doorX = goalPlatform.x + Math.max(0, goalPlatform.width - doorWidth - 6);
+  const doorY = goalPlatform.y - doorHeight;
+  if (
+    jumperPlayer.x + jumperPlayer.width > doorX &&
+    jumperPlayer.x < doorX + doorWidth &&
+    jumperPlayer.y + jumperPlayer.height > doorY &&
+    jumperPlayer.y < goalPlatform.y
+  ) {
+    finishJumperLevel();
+  } else if (jumperPlayer.y > height + jumperPlayer.height) {
+    resetJumperPlayer();
+  }
+}
+
+function drawJumper() {
+  const width = jumperCanvas.clientWidth;
+  const height = jumperCanvas.clientHeight;
+  if (!width || !height) return;
+
+  const sky = jumperCtx.createLinearGradient(0, 0, 0, height);
+  sky.addColorStop(0, "#40466f");
+  sky.addColorStop(0.58, "#7d7199");
+  sky.addColorStop(1, "#d08b91");
+  jumperCtx.fillStyle = sky;
+  jumperCtx.fillRect(0, 0, width, height);
+
+  jumperCtx.fillStyle = "rgba(255,244,215,0.8)";
+  for (const [x, y, radius] of [
+    [0.14, 0.16, 1.5], [0.79, 0.12, 1.3], [0.47, 0.24, 1.1],
+    [0.88, 0.34, 1.5], [0.25, 0.39, 1.2], [0.65, 0.2, 1],
+  ]) {
+    jumperCtx.beginPath();
+    jumperCtx.arc(width * x, height * y, radius, 0, Math.PI * 2);
+    jumperCtx.fill();
+  }
+
+  jumperCtx.fillStyle = "rgba(47,48,76,0.24)";
+  jumperCtx.beginPath();
+  jumperCtx.moveTo(0, height * 0.76);
+  jumperCtx.lineTo(width * 0.25, height * 0.56);
+  jumperCtx.lineTo(width * 0.48, height * 0.76);
+  jumperCtx.lineTo(width * 0.72, height * 0.58);
+  jumperCtx.lineTo(width, height * 0.78);
+  jumperCtx.lineTo(width, height);
+  jumperCtx.lineTo(0, height);
+  jumperCtx.fill();
+
+  for (const platform of jumperPlatforms) {
+    jumperCtx.fillStyle = "#324353";
+    jumperCtx.fillRect(platform.x, platform.y, platform.width, height - platform.y + 2);
+    jumperCtx.fillStyle = "#75e0aa";
+    jumperCtx.fillRect(platform.x, platform.y, platform.width, 8);
+    jumperCtx.fillStyle = "rgba(255,255,255,0.18)";
+    jumperCtx.fillRect(platform.x + 5, platform.y + 13, Math.max(0, platform.width - 10), 2);
+  }
+
+  const goal = jumperPlatforms[jumperPlatforms.length - 1];
+  const doorWidth = Math.max(24, width * 0.075);
+  const doorHeight = Math.max(42, height * 0.105);
+  const doorX = goal.x + Math.max(0, goal.width - doorWidth - 6);
+  const doorY = goal.y - doorHeight;
+  jumperCtx.save();
+  jumperCtx.shadowColor = "#ffe4a3";
+  jumperCtx.shadowBlur = 16;
+  jumperCtx.fillStyle = "#9262a2";
+  jumperCtx.beginPath();
+  jumperCtx.roundRect(doorX, doorY, doorWidth, doorHeight, [9, 9, 0, 0]);
+  jumperCtx.fill();
+  jumperCtx.shadowBlur = 0;
+  jumperCtx.strokeStyle = "#ffe4a3";
+  jumperCtx.lineWidth = 3;
+  jumperCtx.stroke();
+  jumperCtx.fillStyle = "#ffe4a3";
+  jumperCtx.beginPath();
+  jumperCtx.arc(doorX + doorWidth * 0.76, doorY + doorHeight * 0.57, 2, 0, Math.PI * 2);
+  jumperCtx.fill();
+  jumperCtx.restore();
+
+  jumperCtx.fillStyle = "rgba(0,0,0,0.2)";
+  jumperCtx.beginPath();
+  jumperCtx.ellipse(
+    jumperPlayer.x + jumperPlayer.width / 2,
+    jumperPlayer.y + jumperPlayer.height + 3,
+    jumperPlayer.width * 0.62,
+    4,
+    0,
+    0,
+    Math.PI * 2,
+  );
+  jumperCtx.fill();
+  jumperCtx.fillStyle = "#ff785f";
+  jumperCtx.beginPath();
+  jumperCtx.roundRect(jumperPlayer.x, jumperPlayer.y, jumperPlayer.width, jumperPlayer.height, 7);
+  jumperCtx.fill();
+  jumperCtx.fillStyle = "#fff1d2";
+  jumperCtx.fillRect(jumperPlayer.x + jumperPlayer.width * 0.18, jumperPlayer.y + 8, jumperPlayer.width * 0.64, 4);
+  jumperCtx.fillStyle = "#30334e";
+  jumperCtx.fillRect(jumperPlayer.x + jumperPlayer.width * 0.24, jumperPlayer.y + jumperPlayer.height * 0.42, 3, 3);
+  jumperCtx.fillRect(jumperPlayer.x + jumperPlayer.width * 0.68, jumperPlayer.y + jumperPlayer.height * 0.42, 3, 3);
+}
+
+function jumperLoop(time) {
+  if (!jumperRunning) return;
+  const dt = Math.min(0.032, (time - jumperLastTime) / 1000);
+  jumperLastTime = time;
+  updateJumper(dt);
+  drawJumper();
+  if (jumperRunning) jumperAnimationId = requestAnimationFrame(jumperLoop);
+}
+
+function setJumperControl(control, pressed) {
+  jumperControls[control] = pressed;
+  document.getElementById(control === "left" ? "jumperLeft" : "jumperRight")
+    .classList.toggle("pressed", pressed);
+}
+
+for (const [id, control] of [["jumperLeft", "left"], ["jumperRight", "right"]]) {
+  const button = document.getElementById(id);
+  button.addEventListener("pointerdown", (event) => {
+    event.preventDefault();
+    button.setPointerCapture(event.pointerId);
+    setJumperControl(control, true);
+  });
+  for (const eventName of ["pointerup", "pointercancel", "lostpointercapture"]) {
+    button.addEventListener(eventName, () => setJumperControl(control, false));
+  }
+}
+
+const jumperJumpButton = document.getElementById("jumperJump");
+jumperJumpButton.addEventListener("pointerdown", (event) => {
+  event.preventDefault();
+  jumperJumpButton.setPointerCapture(event.pointerId);
+  jumperJumpButton.classList.add("pressed");
+  jumperJump();
+});
+for (const eventName of ["pointerup", "pointercancel", "lostpointercapture"]) {
+  jumperJumpButton.addEventListener(eventName, () => jumperJumpButton.classList.remove("pressed"));
+}
+
+window.addEventListener("keydown", (event) => {
+  if (!jumperRunning) return;
+  if (["ArrowLeft", "ArrowRight", "ArrowUp", " ", "a", "A", "d", "D", "w", "W"].includes(event.key)) {
+    event.preventDefault();
+  }
+  if (event.key === "ArrowLeft" || event.key === "a" || event.key === "A") setJumperControl("left", true);
+  if (event.key === "ArrowRight" || event.key === "d" || event.key === "D") setJumperControl("right", true);
+  if (!event.repeat && ["ArrowUp", " ", "w", "W"].includes(event.key)) jumperJump();
+});
+
+window.addEventListener("keyup", (event) => {
+  if (event.key === "ArrowLeft" || event.key === "a" || event.key === "A") setJumperControl("left", false);
+  if (event.key === "ArrowRight" || event.key === "d" || event.key === "D") setJumperControl("right", false);
+});
+
+window.addEventListener("blur", () => {
+  setJumperControl("left", false);
+  setJumperControl("right", false);
+});
+document.getElementById("jumperCard").addEventListener("click", () => {
+  const unlocked = Number(localStorage.getItem("nightDriverJumperUnlocked") || 1);
+  startJumper(Math.max(0, Math.min(unlocked, JUMPER_LEVELS.length) - 1));
+});
+document.getElementById("jumperHomeButton").addEventListener("click", () => {
+  jumperRunning = false;
+  cancelAnimationFrame(jumperAnimationId);
+  setJumperControl("left", false);
+  setJumperControl("right", false);
+  jumperScreen.classList.add("hidden");
+  homeScreen.classList.remove("hidden");
+});
+jumperNextButton.addEventListener("click", () => {
+  startJumper(jumperLevelIndex + 1 < JUMPER_LEVELS.length ? jumperLevelIndex + 1 : 0);
+});
+document.getElementById("jumperReplayButton").addEventListener("click", () => startJumper(jumperLevelIndex));
+document.getElementById("jumperExitButton").addEventListener("click", () => {
+  jumperComplete.classList.add("hidden");
+  document.getElementById("jumperHomeButton").click();
+});
+window.addEventListener("resize", () => {
+  if (!jumperScreen.classList.contains("hidden")) resizeJumper();
+});

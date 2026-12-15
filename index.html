@@ -142,6 +142,20 @@
               <b aria-hidden="true">›</b>
             </div>
           </button>
+          <button id="jumperCard" class="game-card" type="button" aria-label="Play Jumper">
+            <div class="game-card-art jumper-card-art" aria-hidden="true">
+              <span class="jumper-preview-platform"></span>
+              <span class="jumper-preview-player"></span>
+              <span class="jumper-preview-door"></span>
+            </div>
+            <div class="game-card-copy">
+              <div>
+                <span class="game-card-tag">8 levels</span>
+                <strong>Jumper</strong>
+              </div>
+              <b aria-hidden="true">›</b>
+            </div>
+          </button>
         </div>
         <div class="home-scroll-controls" aria-label="Scroll through games">
           <button id="gamesScrollUp" type="button" aria-label="Scroll games up" disabled>↑ Up</button>
@@ -311,6 +325,36 @@
             <span>Next level</span>
             <b aria-hidden="true">↻</b>
           </button>
+        </div>
+      </section>
+
+      <section id="jumperScreen" class="overlay jumper-screen hidden" aria-label="Jumper platform game">
+        <header class="jumper-header">
+          <button id="jumperHomeButton" class="back-button jumper-back" type="button" aria-label="Back to games">
+            <span aria-hidden="true">‹</span> Games
+          </button>
+          <div class="jumper-level">
+            <span>Level</span>
+            <strong id="jumperLevel">1 / 8</strong>
+          </div>
+        </header>
+        <canvas id="jumperCanvas" aria-label="Jumper platform game. Reach the door."></canvas>
+        <div class="jumper-controls" aria-label="Jumper controls">
+          <button id="jumperLeft" type="button" aria-label="Move left">←</button>
+          <button id="jumperRight" type="button" aria-label="Move right">→</button>
+          <button id="jumperJump" type="button" aria-label="Jump">Jump ↑</button>
+        </div>
+        <p class="jumper-hint">Move with ← → or A / D · Jump with Space or ↑</p>
+        <div id="jumperComplete" class="jumper-complete hidden">
+          <p class="eyebrow">Door reached</p>
+          <h2 id="jumperCompleteTitle">Level complete!</h2>
+          <p id="jumperCompleteMessage">Ready for the next platform?</p>
+          <button id="jumperNextButton" type="button" class="start-button">
+            <span>Next level</span>
+            <b aria-hidden="true">›</b>
+          </button>
+          <button id="jumperReplayButton" class="jumper-secondary-button" type="button">Replay level</button>
+          <button id="jumperExitButton" class="jumper-secondary-button" type="button">Back to games</button>
         </div>
       </section>
     </main>
