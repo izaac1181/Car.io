@@ -1,0 +1,346 @@
+:root {
+  color-scheme: dark;
+  font-family: Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  background: #090b12;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
+  touch-action: none;
+}
+
+body {
+  display: grid;
+  place-items: center;
+  background:
+    radial-gradient(circle at 50% 20%, rgba(39, 57, 87, 0.28), transparent 38%),
+    #090b12;
+}
+
+.game-shell {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  max-width: 480px;
+  overflow: hidden;
+  background: #111722;
+  isolation: isolate;
+}
+
+canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+}
+
+.hud {
+  position: absolute;
+  z-index: 3;
+  top: max(18px, env(safe-area-inset-top));
+  left: 18px;
+  right: 18px;
+  display: flex;
+  justify-content: space-between;
+  pointer-events: none;
+  transition: opacity 180ms ease;
+}
+
+.stat {
+  display: grid;
+  gap: 2px;
+  min-width: 72px;
+  color: white;
+  text-transform: uppercase;
+}
+
+.stat-right { text-align: right; }
+
+.stat-center {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  text-align: center;
+}
+
+.stat span {
+  color: #8790a0;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.18em;
+}
+
+.stat strong {
+  font-size: 26px;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+}
+
+.brake-button {
+  position: absolute;
+  z-index: 4;
+  right: 20px;
+  bottom: max(24px, env(safe-area-inset-bottom));
+  width: 88px;
+  height: 68px;
+  border: 2px solid rgba(255,255,255,0.2);
+  border-radius: 20px;
+  color: white;
+  background: rgba(255, 75, 49, 0.88);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  box-shadow: 0 8px 24px rgba(0,0,0,0.3);
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: opacity 160ms ease, transform 100ms ease, background 100ms ease;
+}
+
+.game-shell.running .brake-button {
+  visibility: visible;
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.brake-button.braking {
+  transform: scale(0.94);
+  background: #c83225;
+}
+
+.overlay {
+  position: absolute;
+  z-index: 5;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  padding:
+    max(28px, env(safe-area-inset-top))
+    28px
+    max(34px, env(safe-area-inset-bottom));
+  background: linear-gradient(180deg, rgba(9, 11, 18, 0.08) 25%, rgba(9, 11, 18, 0.9) 100%);
+  transition: opacity 220ms ease, visibility 220ms;
+}
+
+.overlay.hidden {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.brand {
+  position: absolute;
+  top: 12%;
+  text-align: center;
+}
+
+.brand-mark {
+  width: 56px;
+  height: 56px;
+  margin: 0 auto 12px;
+  position: relative;
+  transform: skewX(-8deg);
+}
+
+.brand-mark span {
+  position: absolute;
+  width: 18px;
+  height: 56px;
+  border: 5px solid #ff4b31;
+  border-radius: 8px;
+  transform: rotate(30deg);
+  box-shadow: 0 0 18px rgba(255, 75, 49, 0.22);
+}
+
+.brand-mark span:first-child { left: 9px; }
+.brand-mark span:last-child { right: 9px; }
+
+.eyebrow {
+  margin: 0 0 8px;
+  color: #ff6047;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+}
+
+h1 {
+  margin: 0;
+  color: white;
+  font-size: clamp(52px, 16vw, 74px);
+  line-height: 0.82;
+  letter-spacing: -0.075em;
+  font-style: italic;
+  text-align: center;
+  text-shadow: 0 12px 35px rgba(0, 0, 0, 0.38);
+}
+
+.start-button {
+  width: min(330px, 84%);
+  height: 64px;
+  border: 0;
+  border-radius: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 10px 0 24px;
+  color: #10131a;
+  background: #f7f8fa;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 900;
+  cursor: pointer;
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.24);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.start-button:active { transform: scale(0.98); }
+
+.garage {
+  width: min(330px, 84%);
+  margin-bottom: 12px;
+  padding: 12px 14px;
+  border: 1px solid rgba(255,255,255,0.1);
+  border-radius: 16px;
+  color: white;
+  background: rgba(18, 24, 35, 0.88);
+  text-align: left;
+}
+
+.garage-heading {
+  display: flex;
+  justify-content: space-between;
+  color: #a4adbb;
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.garage-heading strong { color: #ffc84a; }
+
+.car-picker {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 8px 0;
+}
+
+.picker-arrow {
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: 10px;
+  color: white;
+  background: #293142;
+  font: inherit;
+  font-size: 24px;
+  line-height: 1;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.car-details {
+  display: grid;
+  gap: 3px;
+  text-align: center;
+}
+
+.car-details strong { font-size: 14px; }
+.car-details span { color: #8b94a3; font-size: 10px; }
+
+.garage-action {
+  width: 100%;
+  min-height: 34px;
+  border: 0;
+  border-radius: 10px;
+  color: #fff;
+  background: #303b4d;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 900;
+  cursor: pointer;
+}
+
+.garage-action:disabled {
+  color: #aeb7c5;
+  background: #252c39;
+  cursor: default;
+}
+
+.start-button b {
+  width: 46px;
+  height: 46px;
+  display: grid;
+  place-items: center;
+  border-radius: 13px;
+  color: white;
+  background: #ff4b31;
+  font-size: 30px;
+  line-height: 1;
+}
+
+.hint {
+  height: 14px;
+  margin: 10px 0 0;
+  color: #8b94a3;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.game-over {
+  justify-content: center;
+  background: rgba(9, 11, 18, 0.82);
+  backdrop-filter: blur(8px);
+}
+
+.game-over h2 {
+  margin: 8px 0 0;
+  color: white;
+  font-size: 88px;
+  line-height: 1;
+  letter-spacing: -0.08em;
+  font-variant-numeric: tabular-nums;
+}
+
+.final-label {
+  margin: 8px 0 34px;
+  color: #9aa2af;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+}
+
+@media (min-height: 700px) and (min-width: 481px) {
+  .game-shell {
+    height: min(92vh, 860px);
+    border: 1px solid rgba(255,255,255,0.07);
+    border-radius: 28px;
+  }
+}
+
+@media (max-height: 600px) {
+  .brand { top: 6%; }
+  .brand-mark { display: none; }
+  h1 { font-size: 48px; }
+  .overlay { padding-top: 16px; }
+  .garage { padding: 8px 12px; }
+  .car-picker { margin: 5px 0; }
+}

@@ -1,0 +1,488 @@
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+const scoreEl = document.getElementById("score");
+const bestEl = document.getElementById("best");
+const startScreen = document.getElementById("startScreen");
+const gameOverScreen = document.getElementById("gameOver");
+const finalScoreEl = document.getElementById("finalScore");
+const coinsEl = document.getElementById("coins");
+const garageCoinsEl = document.getElementById("garageCoins");
+const carNameEl = document.getElementById("carName");
+const carBenefitEl = document.getElementById("carBenefit");
+const carActionButton = document.getElementById("carAction");
+const gameShell = document.querySelector(".game-shell");
+const brakeButton = document.getElementById("brakeButton");
+
+const vehicles = [
+  {
+    id: "starter",
+    name: "Starter",
+    price: 0,
+    benefit: "Balanced handling",
+    bodyColor: "#f5f6f8",
+    trimColor: "#ff4b31",
+    maxSpeed: 520,
+    handling: 1,
+    collisionScale: 1,
+  },
+  {
+    id: "sprinter",
+    name: "Sprinter",
+    price: 12,
+    benefit: "Quicker steering",
+    bodyColor: "#4db7a8",
+    trimColor: "#d8fff2",
+    maxSpeed: 540,
+    handling: 1.25,
+    collisionScale: 1,
+  },
+  {
+    id: "roadster",
+    name: "Roadster",
+    price: 30,
+    benefit: "Higher top speed",
+    bodyColor: "#f7b84b",
+    trimColor: "#fff0bc",
+    maxSpeed: 620,
+    handling: 1.08,
+    collisionScale: 1,
+  },
+  {
+    id: "phantom",
+    name: "Phantom",
+    price: 55,
+    benefit: "Smaller crash zone",
+    bodyColor: "#8d79d8",
+    trimColor: "#e5dcff",
+    maxSpeed: 580,
+    handling: 1.18,
+    collisionScale: 0.78,
+  },
+];
+const vehiclesById = new Map(vehicles.map((vehicle) => [vehicle.id, vehicle]));
+const unlockedCars = new Set(
+  (localStorage.getItem("nightDriverUnlockedCars") || "starter")
+    .split(",")
+    .filter((id) => vehiclesById.has(id)),
+);
+unlockedCars.add("starter");
+let selectedCarId = localStorage.getItem("nightDriverSelectedCar") || "starter";
+if (!unlockedCars.has(selectedCarId)) selectedCarId = "starter";
+let previewCarIndex = Math.max(0, vehicles.findIndex((vehicle) => vehicle.id === selectedCarId));
+const savedCoins = Number(localStorage.getItem("nightDriverCoins") || 0);
+
+const state = {
+  running: false,
+  score: 0,
+  best: Number(localStorage.getItem("nightDriverBest") || 0),
+  coins: Number.isFinite(savedCoins) ? Math.max(0, savedCoins) : 0,
+  speed: 280,
+  braking: false,
+  elapsed: 0,
+  roadOffset: 0,
+  lastTime: 0,
+  spawnTimer: 0,
+  coinSpawnTimer: 0,
+  shake: 0,
+};
+
+const player = {
+  x: 0,
+  y: 0,
+  width: 48,
+  height: 88,
+  targetX: 0,
+  vehicle: vehiclesById.get(selectedCarId),
+};
+let cars = [];
+let coins = [];
+let particles = [];
+
+bestEl.textContent = state.best;
+updateCoinHud();
+renderGarage();
+
+function updateCoinHud() {
+  coinsEl.textContent = state.coins;
+  garageCoinsEl.textContent = state.coins;
+}
+
+function renderGarage() {
+  const vehicle = vehicles[previewCarIndex];
+  const isUnlocked = unlockedCars.has(vehicle.id);
+  carNameEl.textContent = vehicle.name;
+  carBenefitEl.textContent = vehicle.benefit;
+  carActionButton.disabled = isUnlocked
+    ? vehicle.id === selectedCarId
+    : state.coins < vehicle.price;
+  carActionButton.textContent = isUnlocked
+    ? vehicle.id === selectedCarId ? "Selected" : "Select car"
+    : `Unlock · ${vehicle.price} coins`;
+}
+
+function saveUnlockedCars() {
+  localStorage.setItem("nightDriverUnlockedCars", [...unlockedCars].join(","));
+}
+
+function resize() {
+  const rect = canvas.getBoundingClientRect();
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  canvas.width = Math.round(rect.width * dpr);
+  canvas.height = Math.round(rect.height * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  if (!player.y) {
+    player.x = rect.width / 2;
+    player.targetX = player.x;
+  }
+  player.y = rect.height - 150;
+  player.x = nearestLaneCenter(player.x, rect.width);
+  player.targetX = nearestLaneCenter(player.targetX, rect.width);
+}
+
+function laneWidth() {
+  return canvas.clientWidth * 0.76 / 3;
+}
+
+function laneCenter(lane, width = canvas.clientWidth) {
+  return width * 0.12 + (width * 0.76 / 3) * (lane + 0.5);
+}
+
+function nearestLaneCenter(x, width = canvas.clientWidth) {
+  const lane = Math.round((x - width * 0.12) / (width * 0.76 / 3) - 0.5);
+  return laneCenter(Math.max(0, Math.min(2, lane)), width);
+}
+
+function reset() {
+  const width = canvas.clientWidth;
+  state.running = true;
+  state.score = 0;
+  state.elapsed = 0;
+  state.speed = 280;
+  state.braking = false;
+  brakeButton.classList.remove("braking");
+  brakeButton.setAttribute("aria-pressed", "false");
+  state.roadOffset = 0;
+  state.lastTime = performance.now();
+  state.spawnTimer = 0.25;
+  state.coinSpawnTimer = 0.8;
+  state.shake = 0;
+  cars = [];
+  coins = [];
+  particles = [];
+  player.vehicle = vehiclesById.get(selectedCarId);
+  player.x = width / 2;
+  player.targetX = player.x;
+  scoreEl.textContent = "0";
+  gameShell.classList.add("running");
+  startScreen.classList.add("hidden");
+  gameOverScreen.classList.add("hidden");
+  requestAnimationFrame(loop);
+}
+
+function spawnCar() {
+  const width = canvas.clientWidth;
+  const roadLeft = width * 0.12;
+  const lane = Math.floor(Math.random() * 3);
+  const laneCenter = roadLeft + laneWidth() * (lane + 0.5);
+  const colors = ["#ff4b31", "#f7b84b", "#4db7a8", "#8d79d8", "#d8dde7"];
+  cars.push({
+    x: laneCenter,
+    y: -110,
+    width: 44,
+    height: 78,
+    color: colors[Math.floor(Math.random() * colors.length)],
+  });
+}
+
+function spawnCoin() {
+  const width = canvas.clientWidth;
+  const roadLeft = width * 0.12;
+  const lane = Math.floor(Math.random() * 3);
+  const laneCenter = roadLeft + laneWidth() * (lane + 0.5);
+  coins.push({ x: laneCenter, y: -30, radius: 12 });
+}
+
+function update(dt) {
+  const height = canvas.clientHeight;
+  state.elapsed += dt;
+  const cruiseSpeed = Math.min(player.vehicle.maxSpeed, 280 + state.elapsed * 16);
+  const targetSpeed = state.braking ? Math.max(140, cruiseSpeed * 0.45) : cruiseSpeed;
+  state.speed += (targetSpeed - state.speed) * Math.min(1, dt * (state.braking ? 7 : 1.5));
+  state.roadOffset = (state.roadOffset + state.speed * dt) % 72;
+  player.x += (player.targetX - player.x) * Math.min(1, dt * 12 * player.vehicle.handling);
+
+  state.spawnTimer -= dt;
+  if (state.spawnTimer <= 0) {
+    spawnCar();
+    const minDelay = Math.max(0.55, 1.08 - state.elapsed * 0.008);
+    state.spawnTimer = minDelay * (0.78 + Math.random() * 0.48);
+  }
+
+  state.coinSpawnTimer -= dt;
+  if (state.coinSpawnTimer <= 0) {
+    spawnCoin();
+    state.coinSpawnTimer = 2.6 + Math.random() * 1.8;
+  }
+
+  for (const car of cars) car.y += state.speed * dt;
+  cars = cars.filter((car) => {
+    if (car.y > height + 100) {
+      state.score += 1;
+      scoreEl.textContent = state.score;
+      return false;
+    }
+    return true;
+  });
+
+  for (const coin of coins) coin.y += state.speed * dt;
+  coins = coins.filter((coin) => {
+    if (
+      Math.abs(player.x - coin.x) < player.width * 0.55 + coin.radius &&
+      Math.abs(player.y - coin.y) < player.height * 0.45 + coin.radius
+    ) {
+      state.coins += 1;
+      localStorage.setItem("nightDriverCoins", String(state.coins));
+      updateCoinHud();
+      renderGarage();
+      return false;
+    }
+    return coin.y < height + coin.radius;
+  });
+
+  for (const car of cars) {
+    const hitbox = player.vehicle.collisionScale;
+    if (
+      Math.abs(player.x - car.x) < (player.width * hitbox + car.width) * 0.38 &&
+      Math.abs(player.y - car.y) < (player.height * hitbox + car.height) * 0.38
+    ) {
+      crash();
+      break;
+    }
+  }
+
+  particles = particles.filter((particle) => particle.life > 0);
+  for (const particle of particles) {
+    particle.x += particle.vx * dt;
+    particle.y += particle.vy * dt;
+    particle.life -= dt;
+  }
+  state.shake = Math.max(0, state.shake - dt * 2);
+}
+
+function crash() {
+  state.running = false;
+  state.braking = false;
+  gameShell.classList.remove("running");
+  brakeButton.classList.remove("braking");
+  brakeButton.setAttribute("aria-pressed", "false");
+  state.shake = 1;
+  if (state.score > state.best) {
+    state.best = state.score;
+    localStorage.setItem("nightDriverBest", String(state.best));
+  }
+  bestEl.textContent = state.best;
+  finalScoreEl.textContent = state.score;
+
+  for (let i = 0; i < 28; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const speed = 80 + Math.random() * 220;
+    particles.push({
+      x: player.x,
+      y: player.y,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed,
+      life: 0.4 + Math.random() * 0.5,
+    });
+  }
+  setTimeout(() => gameOverScreen.classList.remove("hidden"), 220);
+}
+
+function drawRoad(width, height) {
+  ctx.fillStyle = "#171d29";
+  ctx.fillRect(0, 0, width, height);
+
+  const roadLeft = width * 0.12;
+  const roadRight = width * 0.88;
+  ctx.fillStyle = "#222936";
+  ctx.fillRect(roadLeft, 0, roadRight - roadLeft, height);
+
+  ctx.fillStyle = "#343c49";
+  ctx.fillRect(roadLeft - 5, 0, 5, height);
+  ctx.fillRect(roadRight, 0, 5, height);
+
+  ctx.setLineDash([28, 44]);
+  ctx.lineDashOffset = -state.roadOffset;
+  ctx.strokeStyle = "rgba(206, 214, 224, 0.42)";
+  ctx.lineWidth = 3;
+  for (let i = 1; i < 3; i++) {
+    const x = roadLeft + (roadRight - roadLeft) * (i / 3);
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, height);
+    ctx.stroke();
+  }
+  ctx.setLineDash([]);
+
+  ctx.fillStyle = "rgba(255,255,255,0.018)";
+  for (let y = -60 + state.roadOffset; y < height; y += 72) {
+    ctx.fillRect(roadLeft, y, roadRight - roadLeft, 2);
+  }
+}
+
+function roundedRect(x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, r);
+  ctx.fill();
+}
+
+function drawCar(car, isPlayer = false) {
+  ctx.save();
+  ctx.translate(car.x, car.y);
+
+  ctx.fillStyle = "rgba(0,0,0,0.28)";
+  ctx.beginPath();
+  ctx.ellipse(0, car.height * 0.38, car.width * 0.62, car.height * 0.56, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = isPlayer ? car.vehicle.bodyColor : car.color;
+  ctx.beginPath();
+  ctx.moveTo(-car.width * 0.38, car.height * 0.5);
+  ctx.lineTo(-car.width * 0.46, car.height * 0.18);
+  ctx.lineTo(-car.width * 0.31, -car.height * 0.38);
+  ctx.quadraticCurveTo(0, -car.height * 0.56, car.width * 0.31, -car.height * 0.38);
+  ctx.lineTo(car.width * 0.46, car.height * 0.18);
+  ctx.lineTo(car.width * 0.38, car.height * 0.5);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = "#111722";
+  ctx.beginPath();
+  ctx.moveTo(-car.width * 0.25, -car.height * 0.27);
+  ctx.lineTo(car.width * 0.25, -car.height * 0.27);
+  ctx.lineTo(car.width * 0.33, car.height * 0.05);
+  ctx.lineTo(-car.width * 0.33, car.height * 0.05);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = isPlayer ? car.vehicle.trimColor : "#ffdca3";
+  ctx.fillRect(-car.width * 0.34, car.height * 0.34, 8, 5);
+  ctx.fillRect(car.width * 0.34 - 8, car.height * 0.34, 8, 5);
+
+  if (isPlayer) {
+    ctx.fillStyle = car.vehicle.trimColor;
+    ctx.fillRect(-car.width * 0.08, -car.height * 0.5, car.width * 0.16, car.height * 0.09);
+  }
+  ctx.restore();
+}
+
+function drawCoin(coin) {
+  ctx.beginPath();
+  ctx.arc(coin.x, coin.y, coin.radius, 0, Math.PI * 2);
+  ctx.fillStyle = "#ffc84a";
+  ctx.fill();
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = "#fff0a8";
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(coin.x, coin.y, coin.radius * 0.42, 0, Math.PI * 2);
+  ctx.fillStyle = "#e89625";
+  ctx.fill();
+}
+
+function draw() {
+  const width = canvas.clientWidth;
+  const height = canvas.clientHeight;
+  ctx.save();
+  if (state.shake > 0) {
+    ctx.translate((Math.random() - 0.5) * 12 * state.shake, (Math.random() - 0.5) * 12 * state.shake);
+  }
+  drawRoad(width, height);
+  for (const car of cars) drawCar(car);
+  for (const coin of coins) drawCoin(coin);
+  drawCar(player, true);
+
+  for (const particle of particles) {
+    ctx.globalAlpha = Math.min(1, particle.life * 2);
+    ctx.fillStyle = "#ffb24a";
+    ctx.fillRect(particle.x, particle.y, 4, 4);
+  }
+  ctx.globalAlpha = 1;
+  ctx.restore();
+}
+
+function loop(time) {
+  if (!state.running) {
+    draw();
+    return;
+  }
+  const dt = Math.min(0.032, (time - state.lastTime) / 1000);
+  state.lastTime = time;
+  update(dt);
+  draw();
+  if (state.running) requestAnimationFrame(loop);
+  else draw();
+}
+
+function steer(clientX) {
+  if (!state.running) return;
+  const rect = canvas.getBoundingClientRect();
+  const x = clientX - rect.left;
+  player.targetX = nearestLaneCenter(x, rect.width);
+}
+
+function setBraking(braking) {
+  state.braking = braking && state.running;
+  brakeButton.classList.toggle("braking", state.braking);
+  brakeButton.setAttribute("aria-pressed", String(state.braking));
+}
+
+canvas.addEventListener("pointerdown", (event) => {
+  canvas.setPointerCapture(event.pointerId);
+  steer(event.clientX);
+});
+canvas.addEventListener("pointermove", (event) => {
+  if (event.buttons || event.pointerType === "touch") steer(event.clientX);
+});
+brakeButton.addEventListener("pointerdown", (event) => {
+  event.preventDefault();
+  brakeButton.setPointerCapture(event.pointerId);
+  setBraking(true);
+});
+brakeButton.addEventListener("pointerup", () => setBraking(false));
+brakeButton.addEventListener("pointercancel", () => setBraking(false));
+brakeButton.addEventListener("lostpointercapture", () => setBraking(false));
+window.addEventListener("blur", () => setBraking(false));
+
+document.getElementById("startButton").addEventListener("click", reset);
+document.getElementById("garageButton").addEventListener("click", () => {
+  gameOverScreen.classList.add("hidden");
+  startScreen.classList.remove("hidden");
+});
+document.getElementById("previousCar").addEventListener("click", () => {
+  previewCarIndex = (previewCarIndex - 1 + vehicles.length) % vehicles.length;
+  renderGarage();
+});
+document.getElementById("nextCar").addEventListener("click", () => {
+  previewCarIndex = (previewCarIndex + 1) % vehicles.length;
+  renderGarage();
+});
+carActionButton.addEventListener("click", () => {
+  const vehicle = vehicles[previewCarIndex];
+  if (!unlockedCars.has(vehicle.id)) {
+    if (state.coins < vehicle.price) return;
+    state.coins -= vehicle.price;
+    localStorage.setItem("nightDriverCoins", String(state.coins));
+    unlockedCars.add(vehicle.id);
+    saveUnlockedCars();
+    updateCoinHud();
+  }
+  selectedCarId = vehicle.id;
+  localStorage.setItem("nightDriverSelectedCar", selectedCarId);
+  player.vehicle = vehicle;
+  renderGarage();
+});
+window.addEventListener("resize", resize);
+
+resize();
+draw();
