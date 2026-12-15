@@ -202,6 +202,39 @@ canvas {
   overscroll-behavior-y: contain;
 }
 
+.home-scroll-controls {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  flex: none;
+  padding-top: 12px;
+}
+
+.home-scroll-controls button {
+  min-width: 90px;
+  min-height: 42px;
+  border: 1px solid rgba(255,255,255,0.12);
+  border-radius: 12px;
+  color: white;
+  background: #252d3a;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 900;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.home-scroll-controls button:active:not(:disabled) {
+  transform: scale(0.96);
+  background: #394458;
+}
+
+.home-scroll-controls button:disabled {
+  color: #687180;
+  background: #171d29;
+  cursor: default;
+}
+
 .tetris-card-art {
   display: grid;
   grid-template-columns: repeat(8, 32px);

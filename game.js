@@ -3,6 +3,9 @@ const ctx = canvas.getContext("2d");
 const scoreEl = document.getElementById("score");
 const bestEl = document.getElementById("best");
 const homeScreen = document.getElementById("homeScreen");
+const gameList = document.querySelector(".game-list");
+const gamesScrollUpButton = document.getElementById("gamesScrollUp");
+const gamesScrollDownButton = document.getElementById("gamesScrollDown");
 const startScreen = document.getElementById("startScreen");
 const gameOverScreen = document.getElementById("gameOver");
 const finalScoreEl = document.getElementById("finalScore");
@@ -122,6 +125,24 @@ function renderGarage() {
     ? vehicle.id === selectedCarId ? "Selected" : "Select car"
     : `Unlock · ${vehicle.price} coins`;
 }
+
+function updateGameScrollButtons() {
+  const maxScroll = gameList.scrollHeight - gameList.clientHeight;
+  gamesScrollUpButton.disabled = gameList.scrollTop <= 0;
+  gamesScrollDownButton.disabled = gameList.scrollTop >= maxScroll - 1;
+}
+
+function scrollGameList(direction) {
+  gameList.scrollBy({
+    top: direction * Math.max(180, gameList.clientHeight * 0.8),
+    behavior: "smooth",
+  });
+}
+
+gameList.addEventListener("scroll", updateGameScrollButtons);
+gamesScrollUpButton.addEventListener("click", () => scrollGameList(-1));
+gamesScrollDownButton.addEventListener("click", () => scrollGameList(1));
+window.addEventListener("resize", updateGameScrollButtons);
 
 function saveUnlockedCars() {
   localStorage.setItem("nightDriverUnlockedCars", [...unlockedCars].join(","));
@@ -505,6 +526,7 @@ window.addEventListener("resize", resize);
 
 resize();
 draw();
+updateGameScrollButtons();
 
 const tetrisScreen = document.getElementById("tetrisScreen");
 const tetrisCanvas = document.getElementById("tetrisCanvas");
