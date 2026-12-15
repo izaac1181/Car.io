@@ -70,6 +70,19 @@
               <b aria-hidden="true">›</b>
             </div>
           </button>
+          <button id="snakeCard" class="game-card" type="button" aria-label="Play Classic Snake">
+            <div class="game-card-art snake-card-art" aria-hidden="true">
+              <span class="snake-preview-snake"></span>
+              <span class="snake-preview-food"></span>
+            </div>
+            <div class="game-card-copy">
+              <div>
+                <span class="game-card-tag">Available</span>
+                <strong>Classic Snake</strong>
+              </div>
+              <b aria-hidden="true">›</b>
+            </div>
+          </button>
         </div>
       </section>
 
@@ -141,6 +154,39 @@
           <p class="eyebrow">Game over</p>
           <h2 id="tetrisFinalScore">0</h2>
           <button id="tetrisReplay" type="button" class="start-button">
+            <span>Play again</span>
+            <b aria-hidden="true">↻</b>
+          </button>
+        </div>
+      </section>
+
+      <section id="snakeScreen" class="overlay snake-screen hidden" aria-label="Classic Snake">
+        <header class="snake-header">
+          <button id="snakeHomeButton" class="back-button snake-back" type="button" aria-label="Back to games">
+            <span aria-hidden="true">‹</span> Games
+          </button>
+          <div class="snake-score">
+            <span>Score</span>
+            <strong id="snakeScore">0</strong>
+          </div>
+          <div class="snake-best">
+            <span>Best</span>
+            <strong id="snakeBest">0</strong>
+          </div>
+        </header>
+        <canvas id="snakeCanvas" aria-label="Classic Snake game board"></canvas>
+        <div class="snake-controls" aria-label="Snake controls">
+          <span></span>
+          <button id="snakeUp" type="button" aria-label="Move up">↑</button>
+          <span></span>
+          <button id="snakeLeft" type="button" aria-label="Move left">‹</button>
+          <button id="snakeDown" type="button" aria-label="Move down">↓</button>
+          <button id="snakeRight" type="button" aria-label="Move right">›</button>
+        </div>
+        <div id="snakeGameOver" class="snake-game-over hidden">
+          <p class="eyebrow">Game over</p>
+          <h2 id="snakeFinalScore">0</h2>
+          <button id="snakeReplay" type="button" class="start-button">
             <span>Play again</span>
             <b aria-hidden="true">↻</b>
           </button>

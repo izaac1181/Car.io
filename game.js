@@ -758,4 +758,258 @@ window.addEventListener("keydown", (event) => {
   if (event.key === "ArrowUp" || event.key === " ") rotateTetris();
 });
 
+const snakeScreen = document.getElementById("snakeScreen");
+const snakeCanvas = document.getElementById("snakeCanvas");
+const snakeCtx = snakeCanvas.getContext("2d");
+const snakeScoreEl = document.getElementById("snakeScore");
+const snakeBestEl = document.getElementById("snakeBest");
+const snakeGameOver = document.getElementById("snakeGameOver");
+const snakeFinalScore = document.getElementById("snakeFinalScore");
+
+const SNAKE_COLS = 20;
+const SNAKE_ROWS = 20;
+let snake = [];
+let snakeFood = { x: 15, y: 10 };
+let snakeDirection = { x: 1, y: 0 };
+let snakeNextDirection = { x: 1, y: 0 };
+let snakeScore = 0;
+let snakeBest = Number(localStorage.getItem("classicSnakeBest") || 0);
+let snakeRunning = false;
+let snakeLastTime = 0;
+let snakeMoveTimer = 0;
+let snakeAnimationId = 0;
+let snakeTouchStart = null;
+
+snakeBestEl.textContent = snakeBest;
+
+function resizeSnake() {
+  const rect = snakeCanvas.getBoundingClientRect();
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  snakeCanvas.width = Math.round(rect.width * dpr);
+  snakeCanvas.height = Math.round(rect.height * dpr);
+  snakeCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  drawSnake();
+}
+
+function placeSnakeFood() {
+  const openCells = [];
+  for (let y = 0; y < SNAKE_ROWS; y++) {
+    for (let x = 0; x < SNAKE_COLS; x++) {
+      if (!snake.some((segment) => segment.x === x && segment.y === y)) {
+        openCells.push({ x, y });
+      }
+    }
+  }
+  snakeFood = openCells[Math.floor(Math.random() * openCells.length)] || { x: 0, y: 0 };
+}
+
+function startSnake() {
+  cancelAnimationFrame(snakeAnimationId);
+  snake = [
+    { x: 10, y: 10 },
+    { x: 9, y: 10 },
+    { x: 8, y: 10 },
+  ];
+  snakeDirection = { x: 1, y: 0 };
+  snakeNextDirection = { x: 1, y: 0 };
+  snakeScore = 0;
+  snakeMoveTimer = 0;
+  snakeLastTime = performance.now();
+  snakeRunning = true;
+  placeSnakeFood();
+  snakeScoreEl.textContent = "0";
+  snakeGameOver.classList.add("hidden");
+  snakeScreen.classList.remove("hidden");
+  homeScreen.classList.add("hidden");
+  resizeSnake();
+  snakeAnimationId = requestAnimationFrame(snakeLoop);
+}
+
+function setSnakeDirection(direction) {
+  if (!snakeRunning) return;
+  if (direction.x === -snakeNextDirection.x && direction.y === -snakeNextDirection.y) return;
+  snakeNextDirection = direction;
+}
+
+function moveSnake() {
+  snakeDirection = snakeNextDirection;
+  const head = snake[0];
+  const nextHead = {
+    x: head.x + snakeDirection.x,
+    y: head.y + snakeDirection.y,
+  };
+
+  const hitWall =
+    nextHead.x < 0 ||
+    nextHead.x >= SNAKE_COLS ||
+    nextHead.y < 0 ||
+    nextHead.y >= SNAKE_ROWS;
+  const hitSelf = snake.some((segment) =>
+    segment.x === nextHead.x && segment.y === nextHead.y
+  );
+
+  if (hitWall || hitSelf) {
+    endSnake();
+    return;
+  }
+
+  snake.unshift(nextHead);
+  if (nextHead.x === snakeFood.x && nextHead.y === snakeFood.y) {
+    snakeScore += 10;
+    snakeScoreEl.textContent = snakeScore;
+    placeSnakeFood();
+  } else {
+    snake.pop();
+  }
+}
+
+function endSnake() {
+  snakeRunning = false;
+  cancelAnimationFrame(snakeAnimationId);
+  if (snakeScore > snakeBest) {
+    snakeBest = snakeScore;
+    localStorage.setItem("classicSnakeBest", String(snakeBest));
+  }
+  snakeBestEl.textContent = snakeBest;
+  snakeFinalScore.textContent = snakeScore;
+  snakeGameOver.classList.remove("hidden");
+  drawSnake();
+}
+
+function snakeLoop(time) {
+  if (!snakeRunning) return;
+  const dt = Math.min(0.05, (time - snakeLastTime) / 1000);
+  snakeLastTime = time;
+  snakeMoveTimer += dt;
+  const moveDelay = Math.max(0.075, 0.14 - snakeScore * 0.001);
+  if (snakeMoveTimer >= moveDelay) {
+    snakeMoveTimer = 0;
+    moveSnake();
+  }
+  drawSnake();
+  if (snakeRunning) snakeAnimationId = requestAnimationFrame(snakeLoop);
+}
+
+function drawSnake() {
+  const width = snakeCanvas.clientWidth;
+  const height = snakeCanvas.clientHeight;
+  if (!width || !height) return;
+  const cell = Math.min(width / SNAKE_COLS, height / SNAKE_ROWS);
+  const boardWidth = cell * SNAKE_COLS;
+  const boardHeight = cell * SNAKE_ROWS;
+  const offsetX = (width - boardWidth) / 2;
+  const offsetY = (height - boardHeight) / 2;
+
+  snakeCtx.fillStyle = "#111722";
+  snakeCtx.fillRect(0, 0, width, height);
+  snakeCtx.strokeStyle = "rgba(255,255,255,0.035)";
+  snakeCtx.lineWidth = 1;
+  for (let y = 0; y <= SNAKE_ROWS; y++) {
+    snakeCtx.beginPath();
+    snakeCtx.moveTo(offsetX, offsetY + y * cell);
+    snakeCtx.lineTo(offsetX + boardWidth, offsetY + y * cell);
+    snakeCtx.stroke();
+  }
+  for (let x = 0; x <= SNAKE_COLS; x++) {
+    snakeCtx.beginPath();
+    snakeCtx.moveTo(offsetX + x * cell, offsetY);
+    snakeCtx.lineTo(offsetX + x * cell, offsetY + boardHeight);
+    snakeCtx.stroke();
+  }
+
+  const foodSize = cell * 0.72;
+  snakeCtx.fillStyle = "#ff4b31";
+  snakeCtx.beginPath();
+  snakeCtx.arc(
+    offsetX + (snakeFood.x + 0.5) * cell,
+    offsetY + (snakeFood.y + 0.5) * cell,
+    foodSize / 2,
+    0,
+    Math.PI * 2,
+  );
+  snakeCtx.fill();
+
+  for (let i = snake.length - 1; i >= 0; i--) {
+    const segment = snake[i];
+    const gap = cell * 0.09;
+    snakeCtx.fillStyle = i === 0 ? "#dff7a6" : i % 2 === 0 ? "#90c95f" : "#78b94f";
+    snakeCtx.beginPath();
+    snakeCtx.roundRect(
+      offsetX + segment.x * cell + gap,
+      offsetY + segment.y * cell + gap,
+      cell - gap * 2,
+      cell - gap * 2,
+      cell * 0.24,
+    );
+    snakeCtx.fill();
+
+    if (i === 0) {
+      snakeCtx.fillStyle = "#22331a";
+      const eyeSize = Math.max(2, cell * 0.09);
+      const headX = offsetX + (segment.x + 0.5) * cell;
+      const headY = offsetY + (segment.y + 0.5) * cell;
+      snakeCtx.beginPath();
+      snakeCtx.arc(headX + snakeDirection.x * cell * 0.18 - snakeDirection.y * cell * 0.16,
+        headY + snakeDirection.y * cell * 0.18 - snakeDirection.x * cell * 0.16,
+        eyeSize, 0, Math.PI * 2);
+      snakeCtx.arc(headX + snakeDirection.x * cell * 0.18 + snakeDirection.y * cell * 0.16,
+        headY + snakeDirection.y * cell * 0.18 + snakeDirection.x * cell * 0.16,
+        eyeSize, 0, Math.PI * 2);
+      snakeCtx.fill();
+    }
+  }
+}
+
+document.getElementById("snakeCard").addEventListener("click", startSnake);
+document.getElementById("snakeReplay").addEventListener("click", startSnake);
+document.getElementById("snakeHomeButton").addEventListener("click", () => {
+  snakeRunning = false;
+  cancelAnimationFrame(snakeAnimationId);
+  snakeScreen.classList.add("hidden");
+  homeScreen.classList.remove("hidden");
+});
+
+document.getElementById("snakeUp").addEventListener("click", () =>
+  setSnakeDirection({ x: 0, y: -1 }));
+document.getElementById("snakeDown").addEventListener("click", () =>
+  setSnakeDirection({ x: 0, y: 1 }));
+document.getElementById("snakeLeft").addEventListener("click", () =>
+  setSnakeDirection({ x: -1, y: 0 }));
+document.getElementById("snakeRight").addEventListener("click", () =>
+  setSnakeDirection({ x: 1, y: 0 }));
+
+snakeCanvas.addEventListener("pointerdown", (event) => {
+  snakeTouchStart = { x: event.clientX, y: event.clientY };
+});
+snakeCanvas.addEventListener("pointerup", (event) => {
+  if (!snakeTouchStart) return;
+  const dx = event.clientX - snakeTouchStart.x;
+  const dy = event.clientY - snakeTouchStart.y;
+  if (Math.max(Math.abs(dx), Math.abs(dy)) < 18) return;
+  if (Math.abs(dx) > Math.abs(dy)) {
+    setSnakeDirection({ x: dx > 0 ? 1 : -1, y: 0 });
+  } else {
+    setSnakeDirection({ x: 0, y: dy > 0 ? 1 : -1 });
+  }
+  snakeTouchStart = null;
+});
+
+window.addEventListener("keydown", (event) => {
+  if (snakeScreen.classList.contains("hidden")) return;
+  const directions = {
+    ArrowUp: { x: 0, y: -1 },
+    ArrowDown: { x: 0, y: 1 },
+    ArrowLeft: { x: -1, y: 0 },
+    ArrowRight: { x: 1, y: 0 },
+  };
+  if (directions[event.key]) {
+    event.preventDefault();
+    setSnakeDirection(directions[event.key]);
+  }
+});
+
+window.addEventListener("resize", () => {
+  if (!snakeScreen.classList.contains("hidden")) resizeSnake();
+});
+
 window.addEventListener("resize", resizeTetris);
