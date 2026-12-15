@@ -76,7 +76,11 @@ unlockedCars.add("starter");
 let selectedCarId = localStorage.getItem("nightDriverSelectedCar") || "starter";
 if (!unlockedCars.has(selectedCarId)) selectedCarId = "starter";
 let previewCarIndex = Math.max(0, vehicles.findIndex((vehicle) => vehicle.id === selectedCarId));
-const savedCoins = Number(localStorage.getItem("nightDriverCoins") || 0);
+const savedCoins = Number(
+  localStorage.getItem("nightDriverPitCoins") ??
+  localStorage.getItem("nightDriverCoins") ??
+  0,
+);
 
 const state = {
   running: false,
@@ -92,6 +96,9 @@ const state = {
   coinSpawnTimer: 0,
   shake: 0,
 };
+if (localStorage.getItem("nightDriverPitCoins") === null) {
+  localStorage.setItem("nightDriverPitCoins", String(state.coins));
+}
 
 const player = {
   x: 0,
@@ -123,7 +130,7 @@ function renderGarage() {
     : state.coins < vehicle.price;
   carActionButton.textContent = isUnlocked
     ? vehicle.id === selectedCarId ? "Selected" : "Select car"
-    : `Unlock · ${vehicle.price} coins`;
+    : `Unlock · ${vehicle.price} Pit Coins`;
 }
 
 function updateGameScrollButtons() {
@@ -295,7 +302,7 @@ function update(dt) {
       Math.abs(player.y - coin.y) < player.height * 0.45 + coin.radius
     ) {
       state.coins += 1;
-      localStorage.setItem("nightDriverCoins", String(state.coins));
+      localStorage.setItem("nightDriverPitCoins", String(state.coins));
       updateCoinHud();
       renderGarage();
       return false;
@@ -534,7 +541,7 @@ carActionButton.addEventListener("click", () => {
   if (!unlockedCars.has(vehicle.id)) {
     if (state.coins < vehicle.price) return;
     state.coins -= vehicle.price;
-    localStorage.setItem("nightDriverCoins", String(state.coins));
+    localStorage.setItem("nightDriverPitCoins", String(state.coins));
     unlockedCars.add(vehicle.id);
     saveUnlockedCars();
     updateCoinHud();
@@ -2199,6 +2206,43 @@ const jumperComplete = document.getElementById("jumperComplete");
 const jumperCompleteTitle = document.getElementById("jumperCompleteTitle");
 const jumperCompleteMessage = document.getElementById("jumperCompleteMessage");
 const jumperNextButton = document.getElementById("jumperNextButton");
+function createJumperLevel(levelNumber) {
+  const layouts = [
+    [[0, 0.84, 0.2], [0.21, 0.71, 0.15], [0.41, 0.62, 0.14], [0.62, 0.71, 0.14], [0.82, 0.58, 0.17]],
+    [[0, 0.84, 0.17], [0.17, 0.75, 0.14], [0.34, 0.63, 0.13], [0.52, 0.54, 0.13], [0.69, 0.65, 0.12], [0.84, 0.49, 0.15]],
+    [[0, 0.85, 0.18], [0.23, 0.72, 0.14], [0.45, 0.58, 0.14], [0.65, 0.69, 0.13], [0.84, 0.59, 0.16]],
+    [[0, 0.84, 0.17], [0.18, 0.73, 0.13], [0.37, 0.62, 0.13], [0.56, 0.52, 0.13], [0.73, 0.64, 0.12], [0.86, 0.48, 0.14]],
+    [[0, 0.84, 0.2], [0.15, 0.7, 0.14], [0.32, 0.76, 0.13], [0.5, 0.62, 0.12], [0.68, 0.53, 0.13], [0.84, 0.64, 0.16]],
+    [[0, 0.84, 0.18], [0.19, 0.75, 0.13], [0.39, 0.63, 0.13], [0.58, 0.55, 0.12], [0.74, 0.66, 0.12], [0.86, 0.54, 0.14]],
+    [[0, 0.85, 0.19], [0.23, 0.72, 0.14], [0.43, 0.6, 0.13], [0.64, 0.71, 0.13], [0.84, 0.58, 0.16]],
+    [[0, 0.84, 0.17], [0.16, 0.73, 0.13], [0.34, 0.61, 0.13], [0.53, 0.5, 0.12], [0.71, 0.62, 0.12], [0.86, 0.53, 0.14]],
+  ];
+  const variation = levelNumber - 17;
+  const platforms = layouts[variation % layouts.length].map(([x, y, width], index, layout) => {
+    const platformX = index === 0 || index === layout.length - 1
+      ? x
+      : x + Math.sin(variation * 0.73 + index * 1.9) * 0.015;
+    return [
+      platformX,
+      y + Math.sin(variation * 0.61 + index * 2.4) * 0.018,
+      Math.min(1 - platformX, width + Math.sin(variation * 0.47 + index * 1.6) * 0.01),
+    ];
+  });
+  const spikeIndices = levelNumber % 12 === 0
+    ? [1, platforms.length - 2]
+    : levelNumber % 3 === 0
+      ? [Math.floor(platforms.length / 2)]
+      : [];
+
+  return {
+    platforms,
+    spikes: spikeIndices.map((index) => [
+      platforms[index][0] + platforms[index][2] * 0.54,
+      platforms[index][1],
+      0.045,
+    ]),
+  };
+}
 const JUMPER_LEVELS = [
   { platforms: [[0, 0.83, 0.22], [0.28, 0.71, 0.19], [0.55, 0.59, 0.18], [0.82, 0.75, 0.18]] },
   { platforms: [[0, 0.84, 0.19], [0.23, 0.72, 0.15], [0.44, 0.62, 0.17], [0.67, 0.72, 0.14], [0.85, 0.55, 0.15]] },
@@ -2247,6 +2291,7 @@ const JUMPER_LEVELS = [
     portals: [[0.43, 0.6], [0.7, 0.55]],
     spikes: [[0.21, 0.74, 0.05], [0.68, 0.64, 0.055]],
   },
+  ...Array.from({ length: 84 }, (_, index) => createJumperLevel(index + 17)),
 ];
 const jumperControls = { left: false, right: false };
 let jumperLevelIndex = 0;
