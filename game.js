@@ -1127,7 +1127,7 @@ function resizeBirds() {
   birdsCanvas.width = Math.round(rect.width * dpr);
   birdsCanvas.height = Math.round(rect.height * dpr);
   birdsCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  birdsAnchor.y = rect.height * 0.72;
+  birdsAnchor.y = rect.height * 0.62;
   if (bird && bird.state === "ready") {
     bird.x = birdsAnchor.x;
     bird.y = birdsAnchor.y;
@@ -1168,8 +1168,8 @@ function startBirds(levelIndex = 0) {
   void birdsCanvas.offsetHeight;
   const height = birdsCanvas.clientHeight || 520;
   const width = birdsCanvas.clientWidth || 360;
-  birdsAnchor = { x: width * 0.34, y: height * 0.72 };
-  birdsMaxPull = Math.min(108, Math.max(42, birdsAnchor.x - 22));
+  birdsAnchor = { x: width * 0.34, y: height * 0.62 };
+  birdsMaxPull = Math.min(125, Math.max(42, birdsAnchor.x - 22));
   bird = makeBird();
   const ground = height * 0.82;
   const scale = Math.min(width / 360, height / 520);
@@ -1265,8 +1265,8 @@ birdsCanvas.addEventListener("pointerup", (event) => {
   const dx = birdsAnchor.x - bird.x;
   const dy = birdsAnchor.y - bird.y;
   if (Math.hypot(dx, dy) > 12) {
-    bird.vx = dx * 18;
-    bird.vy = dy * 18;
+    bird.vx = dx * 22;
+    bird.vy = dy * 22;
     bird.state = "flying";
   } else {
     bird.x = birdsAnchor.x;
