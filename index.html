@@ -109,6 +109,21 @@
               <b aria-hidden="true">›</b>
             </div>
           </button>
+          <button id="angryBirdsCard" class="game-card" type="button" aria-label="Play Angry Birds">
+            <div class="game-card-art birds-card-art" aria-hidden="true">
+              <span class="birds-preview-sling"></span>
+              <span class="birds-preview-bird"></span>
+              <span class="birds-preview-pig"></span>
+              <span class="birds-preview-block"></span>
+            </div>
+            <div class="game-card-copy">
+              <div>
+                <span class="game-card-tag">Available</span>
+                <strong>Angry Birds</strong>
+              </div>
+              <b aria-hidden="true">›</b>
+            </div>
+          </button>
         </div>
         <div class="home-scroll-controls" aria-label="Scroll through games">
           <button id="gamesScrollUp" type="button" aria-label="Scroll games up" disabled>↑ Up</button>
@@ -217,6 +232,32 @@
           <p class="eyebrow">Game over</p>
           <h2 id="snakeFinalScore">0</h2>
           <button id="snakeReplay" type="button" class="start-button">
+            <span>Play again</span>
+            <b aria-hidden="true">↻</b>
+          </button>
+        </div>
+      </section>
+
+      <section id="angryBirdsScreen" class="overlay birds-screen hidden" aria-label="Angry Birds">
+        <header class="birds-header">
+          <button id="birdsHomeButton" class="back-button birds-back" type="button" aria-label="Back to games">
+            <span aria-hidden="true">‹</span> Games
+          </button>
+          <div class="birds-score">
+            <span>Score</span>
+            <strong id="birdsScore">0</strong>
+          </div>
+          <div class="birds-left">
+            <span>Birds</span>
+            <strong id="birdsLeft">3</strong>
+          </div>
+        </header>
+        <canvas id="birdsCanvas" aria-label="Angry Birds slingshot game"></canvas>
+        <p class="birds-hint">Drag the bird, aim, and release</p>
+        <div id="birdsGameOver" class="birds-game-over hidden">
+          <p id="birdsResultLabel" class="eyebrow">Level complete</p>
+          <h2 id="birdsFinalScore">0</h2>
+          <button id="birdsReplay" type="button" class="start-button">
             <span>Play again</span>
             <b aria-hidden="true">↻</b>
           </button>

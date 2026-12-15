@@ -1061,3 +1061,348 @@ window.addEventListener("resize", () => {
 });
 
 window.addEventListener("resize", resizeTetris);
+
+const birdsScreen = document.getElementById("angryBirdsScreen");
+const birdsCanvas = document.getElementById("birdsCanvas");
+const birdsCtx = birdsCanvas.getContext("2d");
+const birdsScoreEl = document.getElementById("birdsScore");
+const birdsLeftEl = document.getElementById("birdsLeft");
+const birdsGameOver = document.getElementById("birdsGameOver");
+const birdsFinalScore = document.getElementById("birdsFinalScore");
+const birdsResultLabel = document.getElementById("birdsResultLabel");
+
+let birdsRunning = false;
+let birdsAnimationId = 0;
+let birdsLastTime = 0;
+let birdsScore = 0;
+let birdsLeft = 3;
+let birdsWaiting = 0;
+let bird = null;
+let birdsBlocks = [];
+let birdsPigs = [];
+let birdsDragging = false;
+let birdsAnchor = { x: 82, y: 0 };
+
+function resizeBirds() {
+  const rect = birdsCanvas.getBoundingClientRect();
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  birdsCanvas.width = Math.round(rect.width * dpr);
+  birdsCanvas.height = Math.round(rect.height * dpr);
+  birdsCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  birdsAnchor.y = rect.height * 0.72;
+  if (bird && bird.state === "ready") {
+    bird.x = birdsAnchor.x;
+    bird.y = birdsAnchor.y;
+  }
+  drawBirds();
+}
+
+function makeBird() {
+  return {
+    x: birdsAnchor.x,
+    y: birdsAnchor.y,
+    vx: 0,
+    vy: 0,
+    radius: 17,
+    state: "ready",
+  };
+}
+
+function startBirds() {
+  cancelAnimationFrame(birdsAnimationId);
+  birdsRunning = true;
+  birdsScore = 0;
+  birdsLeft = 3;
+  birdsWaiting = 0;
+  birdsDragging = false;
+  birdsScoreEl.textContent = "0";
+  birdsLeftEl.textContent = "3";
+  birdsGameOver.classList.add("hidden");
+  birdsScreen.classList.remove("hidden");
+  homeScreen.classList.add("hidden");
+
+  const height = birdsCanvas.clientHeight || 520;
+  const width = birdsCanvas.clientWidth || 360;
+  birdsAnchor = { x: width * 0.23, y: height * 0.72 };
+  bird = makeBird();
+  birdsBlocks = [
+    { x: width * 0.68, y: height * 0.64, w: 18, h: 72, angle: 0, health: 2, color: "#b98a55" },
+    { x: width * 0.82, y: height * 0.64, w: 18, h: 72, angle: 0, health: 2, color: "#b98a55" },
+    { x: width * 0.75, y: height * 0.54, w: 82, h: 16, angle: 0, health: 2, color: "#c79a61" },
+    { x: width * 0.75, y: height * 0.42, w: 18, h: 58, angle: 0, health: 2, color: "#b98a55" },
+  ];
+  birdsPigs = [
+    { x: width * 0.75, y: height * 0.47, radius: 19, alive: true },
+  ];
+  birdsLastTime = performance.now();
+  resizeBirds();
+  birdsAnimationId = requestAnimationFrame(birdsLoop);
+}
+
+function launchNextBird() {
+  if (birdsPigs.every((pig) => !pig.alive)) return;
+  if (birdsLeft <= 0) {
+    endBirds(false);
+    return;
+  }
+  bird = makeBird();
+  birdsWaiting = 0;
+  birdsLeft -= 1;
+  birdsLeftEl.textContent = birdsLeft;
+}
+
+function endBirds(won) {
+  birdsRunning = false;
+  cancelAnimationFrame(birdsAnimationId);
+  birdsResultLabel.textContent = won ? "Level complete" : "The pigs escaped";
+  birdsFinalScore.textContent = birdsScore;
+  birdsGameOver.classList.remove("hidden");
+  drawBirds();
+}
+
+function birdsPointerPosition(event) {
+  const rect = birdsCanvas.getBoundingClientRect();
+  return { x: event.clientX - rect.left, y: event.clientY - rect.top };
+}
+
+function birdsGroundY() {
+  return birdsCanvas.clientHeight * 0.82;
+}
+
+birdsCanvas.addEventListener("pointerdown", (event) => {
+  if (!birdsRunning || !bird || bird.state !== "ready") return;
+  const point = birdsPointerPosition(event);
+  if (Math.hypot(point.x - bird.x, point.y - bird.y) <= 42) {
+    birdsDragging = true;
+    birdsCanvas.setPointerCapture(event.pointerId);
+  }
+});
+
+birdsCanvas.addEventListener("pointermove", (event) => {
+  if (!birdsDragging || !bird) return;
+  const point = birdsPointerPosition(event);
+  const dx = point.x - birdsAnchor.x;
+  const dy = point.y - birdsAnchor.y;
+  const distance = Math.hypot(dx, dy);
+  const maxPull = 62;
+  const scale = distance > maxPull ? maxPull / distance : 1;
+  bird.x = birdsAnchor.x + dx * scale;
+  bird.y = birdsAnchor.y + dy * scale;
+});
+
+birdsCanvas.addEventListener("pointerup", (event) => {
+  if (!birdsDragging || !bird) return;
+  birdsDragging = false;
+  const dx = birdsAnchor.x - bird.x;
+  const dy = birdsAnchor.y - bird.y;
+  if (Math.hypot(dx, dy) > 12) {
+    bird.vx = dx * 7.2;
+    bird.vy = dy * 7.2;
+    bird.state = "flying";
+  } else {
+    bird.x = birdsAnchor.x;
+    bird.y = birdsAnchor.y;
+  }
+});
+
+function circleHitsBlock(circle, block) {
+  const closestX = Math.max(block.x - block.w / 2, Math.min(circle.x, block.x + block.w / 2));
+  const closestY = Math.max(block.y - block.h / 2, Math.min(circle.y, block.y + block.h / 2));
+  return Math.hypot(circle.x - closestX, circle.y - closestY) < circle.radius;
+}
+
+function updateBirds(dt) {
+  if (!bird) return;
+  const width = birdsCanvas.clientWidth;
+  const ground = birdsGroundY();
+
+  if (bird.state === "flying") {
+    bird.vy += 620 * dt;
+    bird.x += bird.vx * dt;
+    bird.y += bird.vy * dt;
+
+    for (const pig of birdsPigs) {
+      if (!pig.alive) continue;
+      if (Math.hypot(bird.x - pig.x, bird.y - pig.y) < bird.radius + pig.radius) {
+        pig.alive = false;
+        birdsScore += 500;
+        birdsScoreEl.textContent = birdsScore;
+        bird.vx *= 0.72;
+        bird.vy *= -0.35;
+      }
+    }
+
+    for (let i = birdsBlocks.length - 1; i >= 0; i--) {
+      const block = birdsBlocks[i];
+      if (circleHitsBlock(bird, block)) {
+        const impact = Math.hypot(bird.vx, bird.vy);
+        if (impact > 180) {
+          block.health -= 1;
+          birdsScore += 50;
+          birdsScoreEl.textContent = birdsScore;
+          bird.vx *= 0.82;
+          bird.vy *= -0.62;
+          if (block.health <= 0) birdsBlocks.splice(i, 1);
+        } else {
+          bird.vx *= -0.38;
+        }
+      }
+    }
+
+    if (bird.y + bird.radius >= ground) {
+      bird.y = ground - bird.radius;
+      bird.vy *= -0.38;
+      bird.vx *= 0.78;
+      if (Math.abs(bird.vx) < 12 && Math.abs(bird.vy) < 18) {
+        bird.state = "spent";
+        birdsWaiting = 0.85;
+      }
+    }
+    if (bird.x > width + 80 || bird.x < -80 || bird.y > ground + 100) {
+      bird.state = "spent";
+      birdsWaiting = 0.85;
+    }
+
+    if (birdsPigs.every((pig) => !pig.alive)) {
+      birdsScore += birdsLeft * 150;
+      birdsScoreEl.textContent = birdsScore;
+      endBirds(true);
+      return;
+    }
+  } else if (bird.state === "spent") {
+    birdsWaiting -= dt;
+    if (birdsWaiting <= 0) launchNextBird();
+  }
+}
+
+function drawBirds() {
+  const width = birdsCanvas.clientWidth;
+  const height = birdsCanvas.clientHeight;
+  if (!width || !height) return;
+  const ground = birdsGroundY();
+
+  const sky = birdsCtx.createLinearGradient(0, 0, 0, ground);
+  sky.addColorStop(0, "#74bdd8");
+  sky.addColorStop(1, "#d8edf0");
+  birdsCtx.fillStyle = sky;
+  birdsCtx.fillRect(0, 0, width, height);
+
+  birdsCtx.fillStyle = "rgba(255,255,255,0.72)";
+  for (const cloud of [[width * 0.18, 90, 28], [width * 0.72, 62, 38], [width * 0.52, 135, 22]]) {
+    birdsCtx.beginPath();
+    birdsCtx.arc(cloud[0], cloud[1], cloud[2], 0, Math.PI * 2);
+    birdsCtx.arc(cloud[0] + cloud[2] * 0.9, cloud[1] + 8, cloud[2] * 0.65, 0, Math.PI * 2);
+    birdsCtx.fill();
+  }
+
+  birdsCtx.fillStyle = "#65a641";
+  birdsCtx.fillRect(0, ground, width, height - ground);
+  birdsCtx.fillStyle = "#4d862f";
+  for (let x = -20; x < width; x += 28) {
+    birdsCtx.beginPath();
+    birdsCtx.moveTo(x, ground);
+    birdsCtx.lineTo(x + 12, ground - 16);
+    birdsCtx.lineTo(x + 24, ground);
+    birdsCtx.fill();
+  }
+
+  birdsCtx.strokeStyle = "#6f4426";
+  birdsCtx.lineWidth = 10;
+  birdsCtx.lineCap = "round";
+  birdsCtx.beginPath();
+  birdsCtx.moveTo(birdsAnchor.x - 18, birdsAnchor.y + 18);
+  birdsCtx.lineTo(birdsAnchor.x - 5, birdsAnchor.y - 30);
+  birdsCtx.moveTo(birdsAnchor.x + 18, birdsAnchor.y + 18);
+  birdsCtx.lineTo(birdsAnchor.x + 5, birdsAnchor.y - 30);
+  birdsCtx.stroke();
+
+  if (bird && bird.state === "ready") {
+    birdsCtx.strokeStyle = "#3a2620";
+    birdsCtx.lineWidth = 5;
+    birdsCtx.beginPath();
+    birdsCtx.moveTo(birdsAnchor.x - 8, birdsAnchor.y - 18);
+    birdsCtx.lineTo(bird.x, bird.y);
+    birdsCtx.moveTo(birdsAnchor.x + 8, birdsAnchor.y - 18);
+    birdsCtx.lineTo(bird.x, bird.y);
+    birdsCtx.stroke();
+  }
+
+  for (const block of birdsBlocks) {
+    birdsCtx.save();
+    birdsCtx.translate(block.x, block.y);
+    birdsCtx.rotate(block.angle);
+    birdsCtx.fillStyle = block.color;
+    birdsCtx.fillRect(-block.w / 2, -block.h / 2, block.w, block.h);
+    birdsCtx.strokeStyle = "#7d5a3a";
+    birdsCtx.lineWidth = 2;
+    birdsCtx.strokeRect(-block.w / 2, -block.h / 2, block.w, block.h);
+    birdsCtx.restore();
+  }
+
+  for (const pig of birdsPigs) {
+    if (!pig.alive) continue;
+    birdsCtx.fillStyle = "#9bd46a";
+    birdsCtx.beginPath();
+    birdsCtx.arc(pig.x, pig.y, pig.radius, 0, Math.PI * 2);
+    birdsCtx.fill();
+    birdsCtx.strokeStyle = "#74a94d";
+    birdsCtx.lineWidth = 3;
+    birdsCtx.stroke();
+    birdsCtx.fillStyle = "#27451f";
+    birdsCtx.beginPath();
+    birdsCtx.arc(pig.x - 7, pig.y - 5, 3, 0, Math.PI * 2);
+    birdsCtx.arc(pig.x + 7, pig.y - 5, 3, 0, Math.PI * 2);
+    birdsCtx.fill();
+    birdsCtx.fillStyle = "#78a951";
+    birdsCtx.fillRect(pig.x - 7, pig.y + 5, 14, 7);
+  }
+
+  if (bird) {
+    birdsCtx.save();
+    birdsCtx.translate(bird.x, bird.y);
+    birdsCtx.fillStyle = "#e84b35";
+    birdsCtx.beginPath();
+    birdsCtx.arc(0, 0, bird.radius, 0, Math.PI * 2);
+    birdsCtx.fill();
+    birdsCtx.fillStyle = "#b9362a";
+    birdsCtx.beginPath();
+    birdsCtx.moveTo(-11, -10);
+    birdsCtx.quadraticCurveTo(-20, -18, -24, -5);
+    birdsCtx.quadraticCurveTo(-14, -4, -11, -10);
+    birdsCtx.fill();
+    birdsCtx.fillStyle = "#ffc84a";
+    birdsCtx.beginPath();
+    birdsCtx.moveTo(13, -2);
+    birdsCtx.lineTo(31, 4);
+    birdsCtx.lineTo(12, 9);
+    birdsCtx.closePath();
+    birdsCtx.fill();
+    birdsCtx.fillStyle = "#26323a";
+    birdsCtx.beginPath();
+    birdsCtx.arc(7, -6, 3, 0, Math.PI * 2);
+    birdsCtx.fill();
+    birdsCtx.restore();
+  }
+}
+
+function birdsLoop(time) {
+  if (!birdsRunning) return;
+  const dt = Math.min(0.032, (time - birdsLastTime) / 1000);
+  birdsLastTime = time;
+  updateBirds(dt);
+  drawBirds();
+  if (birdsRunning) birdsAnimationId = requestAnimationFrame(birdsLoop);
+}
+
+document.getElementById("angryBirdsCard").addEventListener("click", startBirds);
+document.getElementById("birdsReplay").addEventListener("click", startBirds);
+document.getElementById("birdsHomeButton").addEventListener("click", () => {
+  birdsRunning = false;
+  cancelAnimationFrame(birdsAnimationId);
+  birdsScreen.classList.add("hidden");
+  homeScreen.classList.remove("hidden");
+});
+
+window.addEventListener("resize", () => {
+  if (!birdsScreen.classList.contains("hidden")) resizeBirds();
+});
