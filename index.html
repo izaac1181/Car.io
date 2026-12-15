@@ -53,6 +53,23 @@
               <b aria-hidden="true">›</b>
             </div>
           </button>
+          <button id="tetrisCard" class="game-card" type="button" aria-label="Play Tetris">
+            <div class="game-card-art tetris-card-art" aria-hidden="true">
+              <span class="tetris-block block-a"></span>
+              <span class="tetris-block block-b"></span>
+              <span class="tetris-block block-c"></span>
+              <span class="tetris-block block-d"></span>
+              <span class="tetris-block block-e"></span>
+              <span class="tetris-block block-f"></span>
+            </div>
+            <div class="game-card-copy">
+              <div>
+                <span class="game-card-tag">Available</span>
+                <strong>Tetris</strong>
+              </div>
+              <b aria-hidden="true">›</b>
+            </div>
+          </button>
         </div>
       </section>
 
@@ -97,6 +114,37 @@
           <span>Back to games</span>
           <b aria-hidden="true">›</b>
         </button>
+      </section>
+
+      <section id="tetrisScreen" class="overlay tetris-screen hidden" aria-label="Tetris">
+        <header class="tetris-header">
+          <button id="tetrisHomeButton" class="back-button tetris-back" type="button" aria-label="Back to games">
+            <span aria-hidden="true">‹</span> Games
+          </button>
+          <div class="tetris-score">
+            <span>Score</span>
+            <strong id="tetrisScore">0</strong>
+          </div>
+          <div class="tetris-lines">
+            <span>Lines</span>
+            <strong id="tetrisLines">0</strong>
+          </div>
+        </header>
+        <canvas id="tetrisCanvas" aria-label="Tetris game board"></canvas>
+        <div class="tetris-controls" aria-label="Tetris controls">
+          <button id="tetrisLeft" type="button" aria-label="Move left">‹</button>
+          <button id="tetrisRotate" class="tetris-rotate" type="button" aria-label="Rotate">↻</button>
+          <button id="tetrisRight" type="button" aria-label="Move right">›</button>
+          <button id="tetrisDown" type="button" aria-label="Move down">↓</button>
+        </div>
+        <div id="tetrisGameOver" class="tetris-game-over hidden">
+          <p class="eyebrow">Game over</p>
+          <h2 id="tetrisFinalScore">0</h2>
+          <button id="tetrisReplay" type="button" class="start-button">
+            <span>Play again</span>
+            <b aria-hidden="true">↻</b>
+          </button>
+        </div>
       </section>
     </main>
 

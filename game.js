@@ -505,3 +505,257 @@ window.addEventListener("resize", resize);
 
 resize();
 draw();
+
+const tetrisScreen = document.getElementById("tetrisScreen");
+const tetrisCanvas = document.getElementById("tetrisCanvas");
+const tetrisCtx = tetrisCanvas.getContext("2d");
+const tetrisScoreEl = document.getElementById("tetrisScore");
+const tetrisLinesEl = document.getElementById("tetrisLines");
+const tetrisGameOver = document.getElementById("tetrisGameOver");
+const tetrisFinalScore = document.getElementById("tetrisFinalScore");
+
+const TETRIS_COLS = 10;
+const TETRIS_ROWS = 20;
+const tetrominoes = [
+  { name: "I", color: "#50b9d0", cells: [[0,1],[1,1],[2,1],[3,1]] },
+  { name: "J", color: "#6d82d8", cells: [[0,0],[0,1],[1,1],[2,1]] },
+  { name: "L", color: "#f7a34b", cells: [[2,0],[0,1],[1,1],[2,1]] },
+  { name: "O", color: "#ffc84a", cells: [[1,0],[2,0],[1,1],[2,1]] },
+  { name: "S", color: "#55c78a", cells: [[1,0],[2,0],[0,1],[1,1]] },
+  { name: "T", color: "#b47bd8", cells: [[1,0],[0,1],[1,1],[2,1]] },
+  { name: "Z", color: "#ef5b67", cells: [[0,0],[1,0],[1,1],[2,1]] },
+];
+
+let tetrisBoard = [];
+let tetrisPiece = null;
+let tetrisScore = 0;
+let tetrisLines = 0;
+let tetrisRunning = false;
+let tetrisLastTime = 0;
+let tetrisDropTimer = 0;
+let tetrisAnimationId = 0;
+
+function resizeTetris() {
+  const rect = tetrisCanvas.getBoundingClientRect();
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  tetrisCanvas.width = Math.round(rect.width * dpr);
+  tetrisCanvas.height = Math.round(rect.height * dpr);
+  tetrisCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  drawTetris();
+}
+
+function emptyTetrisBoard() {
+  return Array.from({ length: TETRIS_ROWS }, () =>
+    Array(TETRIS_COLS).fill(null),
+  );
+}
+
+function randomTetromino() {
+  const base = tetrominoes[Math.floor(Math.random() * tetrominoes.length)];
+  return {
+    color: base.color,
+    cells: base.cells.map((cell) => [...cell]),
+    x: 3,
+    y: -1,
+  };
+}
+
+function canPlace(piece, offsetX = 0, offsetY = 0, rotatedCells = null) {
+  const cells = rotatedCells || piece.cells;
+  return cells.every(([cellX, cellY]) => {
+    const x = piece.x + cellX + offsetX;
+    const y = piece.y + cellY + offsetY;
+    return x >= 0 && x < TETRIS_COLS &&
+      y < TETRIS_ROWS &&
+      (y < 0 || !tetrisBoard[y][x]);
+  });
+}
+
+function rotateCells(cells) {
+  return cells.map(([x, y]) => [3 - y, x]);
+}
+
+function moveTetris(offsetX, offsetY) {
+  if (!tetrisRunning || !tetrisPiece) return;
+  if (canPlace(tetrisPiece, offsetX, offsetY)) {
+    tetrisPiece.x += offsetX;
+    tetrisPiece.y += offsetY;
+  } else if (offsetY > 0) {
+    lockTetrisPiece();
+  }
+  drawTetris();
+}
+
+function rotateTetris() {
+  if (!tetrisRunning || !tetrisPiece) return;
+  const rotated = rotateCells(tetrisPiece.cells);
+  for (const kick of [0, -1, 1, -2, 2]) {
+    if (canPlace(tetrisPiece, kick, 0, rotated)) {
+      tetrisPiece.cells = rotated;
+      tetrisPiece.x += kick;
+      break;
+    }
+  }
+  drawTetris();
+}
+
+function lockTetrisPiece() {
+  let aboveTop = false;
+  for (const [cellX, cellY] of tetrisPiece.cells) {
+    const x = tetrisPiece.x + cellX;
+    const y = tetrisPiece.y + cellY;
+    if (y < 0) aboveTop = true;
+    else tetrisBoard[y][x] = tetrisPiece.color;
+  }
+
+  if (aboveTop) {
+    endTetris();
+    return;
+  }
+
+  let cleared = 0;
+  tetrisBoard = tetrisBoard.filter((row) => {
+    if (row.every(Boolean)) {
+      cleared++;
+      return false;
+    }
+    return true;
+  });
+  while (tetrisBoard.length < TETRIS_ROWS) {
+    tetrisBoard.unshift(Array(TETRIS_COLS).fill(null));
+  }
+  if (cleared) {
+    tetrisLines += cleared;
+    tetrisScore += [0, 100, 300, 500, 800][cleared] || 800;
+  } else {
+    tetrisScore += 1;
+  }
+  tetrisScoreEl.textContent = tetrisScore;
+  tetrisLinesEl.textContent = tetrisLines;
+
+  tetrisPiece = randomTetromino();
+  if (!canPlace(tetrisPiece)) endTetris();
+}
+
+function endTetris() {
+  tetrisRunning = false;
+  cancelAnimationFrame(tetrisAnimationId);
+  tetrisFinalScore.textContent = tetrisScore;
+  tetrisGameOver.classList.remove("hidden");
+  drawTetris();
+}
+
+function startTetris() {
+  cancelAnimationFrame(tetrisAnimationId);
+  tetrisBoard = emptyTetrisBoard();
+  tetrisPiece = randomTetromino();
+  tetrisScore = 0;
+  tetrisLines = 0;
+  tetrisDropTimer = 0;
+  tetrisLastTime = performance.now();
+  tetrisRunning = true;
+  tetrisScoreEl.textContent = "0";
+  tetrisLinesEl.textContent = "0";
+  tetrisGameOver.classList.add("hidden");
+  tetrisScreen.classList.remove("hidden");
+  homeScreen.classList.add("hidden");
+  resizeTetris();
+  tetrisAnimationId = requestAnimationFrame(tetrisLoop);
+}
+
+function tetrisLoop(time) {
+  if (!tetrisRunning) return;
+  const dt = Math.min(0.05, (time - tetrisLastTime) / 1000);
+  tetrisLastTime = time;
+  tetrisDropTimer += dt;
+  const dropDelay = Math.max(0.12, 0.75 - tetrisLines * 0.018);
+  if (tetrisDropTimer >= dropDelay) {
+    tetrisDropTimer = 0;
+    moveTetris(0, 1);
+  }
+  tetrisAnimationId = requestAnimationFrame(tetrisLoop);
+}
+
+function drawTetris() {
+  const width = tetrisCanvas.clientWidth;
+  const height = tetrisCanvas.clientHeight;
+  if (!width || !height) return;
+  const cell = Math.min(width / TETRIS_COLS, height / TETRIS_ROWS);
+  const boardWidth = cell * TETRIS_COLS;
+  const boardHeight = cell * TETRIS_ROWS;
+  const offsetX = (width - boardWidth) / 2;
+  const offsetY = (height - boardHeight) / 2;
+
+  tetrisCtx.fillStyle = "#111722";
+  tetrisCtx.fillRect(0, 0, width, height);
+  tetrisCtx.strokeStyle = "rgba(255,255,255,0.035)";
+  tetrisCtx.lineWidth = 1;
+  for (let y = 0; y <= TETRIS_ROWS; y++) {
+    tetrisCtx.beginPath();
+    tetrisCtx.moveTo(offsetX, offsetY + y * cell);
+    tetrisCtx.lineTo(offsetX + boardWidth, offsetY + y * cell);
+    tetrisCtx.stroke();
+  }
+  for (let x = 0; x <= TETRIS_COLS; x++) {
+    tetrisCtx.beginPath();
+    tetrisCtx.moveTo(offsetX + x * cell, offsetY);
+    tetrisCtx.lineTo(offsetX + x * cell, offsetY + boardHeight);
+    tetrisCtx.stroke();
+  }
+
+  function drawCell(x, y, color) {
+    if (y < 0) return;
+    const gap = Math.max(1, cell * 0.08);
+    tetrisCtx.fillStyle = color;
+    tetrisCtx.fillRect(
+      offsetX + x * cell + gap,
+      offsetY + y * cell + gap,
+      cell - gap * 2,
+      cell - gap * 2,
+    );
+    tetrisCtx.fillStyle = "rgba(255,255,255,0.18)";
+    tetrisCtx.fillRect(
+      offsetX + x * cell + gap,
+      offsetY + y * cell + gap,
+      cell - gap * 2,
+      Math.max(2, gap),
+    );
+  }
+
+  for (let y = 0; y < TETRIS_ROWS; y++) {
+    for (let x = 0; x < TETRIS_COLS; x++) {
+      if (tetrisBoard[y][x]) drawCell(x, y, tetrisBoard[y][x]);
+    }
+  }
+  if (tetrisPiece) {
+    for (const [x, y] of tetrisPiece.cells) {
+      drawCell(tetrisPiece.x + x, tetrisPiece.y + y, tetrisPiece.color);
+    }
+  }
+}
+
+document.getElementById("tetrisCard").addEventListener("click", startTetris);
+document.getElementById("tetrisHomeButton").addEventListener("click", () => {
+  tetrisRunning = false;
+  cancelAnimationFrame(tetrisAnimationId);
+  tetrisScreen.classList.add("hidden");
+  homeScreen.classList.remove("hidden");
+});
+document.getElementById("tetrisReplay").addEventListener("click", startTetris);
+document.getElementById("tetrisLeft").addEventListener("click", () => moveTetris(-1, 0));
+document.getElementById("tetrisRight").addEventListener("click", () => moveTetris(1, 0));
+document.getElementById("tetrisRotate").addEventListener("click", rotateTetris);
+document.getElementById("tetrisDown").addEventListener("click", () => moveTetris(0, 1));
+
+window.addEventListener("keydown", (event) => {
+  if (tetrisScreen.classList.contains("hidden")) return;
+  if (["ArrowLeft", "ArrowRight", "ArrowDown", "ArrowUp", " "].includes(event.key)) {
+    event.preventDefault();
+  }
+  if (event.key === "ArrowLeft") moveTetris(-1, 0);
+  if (event.key === "ArrowRight") moveTetris(1, 0);
+  if (event.key === "ArrowDown") moveTetris(0, 1);
+  if (event.key === "ArrowUp" || event.key === " ") rotateTetris();
+});
+
+window.addEventListener("resize", resizeTetris);
