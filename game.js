@@ -14,8 +14,6 @@ const startScreen = document.getElementById("startScreen");
 const gameOverScreen = document.getElementById("gameOver");
 const finalScoreEl = document.getElementById("finalScore");
 const coinsEl = document.getElementById("coins");
-const garageCoinsEl = document.getElementById("garageCoins");
-const homeCoinsEl = document.getElementById("homeCoins");
 const carNameEl = document.getElementById("carName");
 const carBenefitEl = document.getElementById("carBenefit");
 const carActionButton = document.getElementById("carAction");
@@ -113,8 +111,6 @@ renderGarage();
 
 function updateCoinHud() {
   coinsEl.textContent = state.coins;
-  garageCoinsEl.textContent = state.coins;
-  homeCoinsEl.textContent = state.coins;
 }
 
 function renderGarage() {
