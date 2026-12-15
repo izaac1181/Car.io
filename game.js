@@ -1105,6 +1105,7 @@ function makeBird() {
     vy: 0,
     radius: 17,
     state: "ready",
+    lastHitBlock: null,
   };
 }
 
@@ -1125,14 +1126,15 @@ function startBirds() {
   const width = birdsCanvas.clientWidth || 360;
   birdsAnchor = { x: width * 0.23, y: height * 0.72 };
   bird = makeBird();
+  const ground = height * 0.82;
   birdsBlocks = [
-    { x: width * 0.68, y: height * 0.64, w: 18, h: 72, angle: 0, health: 2, color: "#b98a55" },
-    { x: width * 0.82, y: height * 0.64, w: 18, h: 72, angle: 0, health: 2, color: "#b98a55" },
-    { x: width * 0.75, y: height * 0.54, w: 82, h: 16, angle: 0, health: 2, color: "#c79a61" },
-    { x: width * 0.75, y: height * 0.42, w: 18, h: 58, angle: 0, health: 2, color: "#b98a55" },
+    { x: width * 0.68, y: ground - 36, w: 18, h: 72, angle: 0, vx: 0, vy: 0, angularVelocity: 0, color: "#b98a55" },
+    { x: width * 0.82, y: ground - 36, w: 18, h: 72, angle: 0, vx: 0, vy: 0, angularVelocity: 0, color: "#b98a55" },
+    { x: width * 0.75, y: ground - 80, w: 82, h: 16, angle: 0, vx: 0, vy: 0, angularVelocity: 0, color: "#c79a61" },
+    { x: width * 0.75, y: ground - 117, w: 18, h: 58, angle: 0, vx: 0, vy: 0, angularVelocity: 0, color: "#b98a55" },
   ];
   birdsPigs = [
-    { x: width * 0.75, y: height * 0.47, radius: 19, alive: true },
+    { x: width * 0.75, y: ground - 165, radius: 19, alive: true },
   ];
   birdsLastTime = performance.now();
   resizeBirds();
@@ -1196,8 +1198,8 @@ birdsCanvas.addEventListener("pointerup", (event) => {
   const dx = birdsAnchor.x - bird.x;
   const dy = birdsAnchor.y - bird.y;
   if (Math.hypot(dx, dy) > 12) {
-    bird.vx = dx * 7.2;
-    bird.vy = dy * 7.2;
+    bird.vx = dx * 11;
+    bird.vy = dy * 11;
     bird.state = "flying";
   } else {
     bird.x = birdsAnchor.x;
@@ -1206,9 +1208,82 @@ birdsCanvas.addEventListener("pointerup", (event) => {
 });
 
 function circleHitsBlock(circle, block) {
-  const closestX = Math.max(block.x - block.w / 2, Math.min(circle.x, block.x + block.w / 2));
-  const closestY = Math.max(block.y - block.h / 2, Math.min(circle.y, block.y + block.h / 2));
-  return Math.hypot(circle.x - closestX, circle.y - closestY) < circle.radius;
+  const dx = circle.x - block.x;
+  const dy = circle.y - block.y;
+  const cos = Math.cos(block.angle);
+  const sin = Math.sin(block.angle);
+  const localX = dx * cos + dy * sin;
+  const localY = -dx * sin + dy * cos;
+  const closestX = Math.max(-block.w / 2, Math.min(localX, block.w / 2));
+  const closestY = Math.max(-block.h / 2, Math.min(localY, block.h / 2));
+  return Math.hypot(localX - closestX, localY - closestY) < circle.radius;
+}
+
+function blockBounds(block) {
+  const cos = Math.abs(Math.cos(block.angle));
+  const sin = Math.abs(Math.sin(block.angle));
+  return {
+    halfWidth: (block.w * cos + block.h * sin) / 2,
+    halfHeight: (block.w * sin + block.h * cos) / 2,
+  };
+}
+
+function updateBirdBlocks(dt, ground, width) {
+  for (const block of birdsBlocks) {
+    block.vy += 900 * dt;
+    block.x += block.vx * dt;
+    block.y += block.vy * dt;
+    block.angle += block.angularVelocity * dt;
+    block.vx *= Math.exp(-1.4 * dt);
+    block.angularVelocity *= Math.exp(-1.15 * dt);
+  }
+
+  for (let i = 0; i < birdsBlocks.length; i++) {
+    const a = birdsBlocks[i];
+    for (let j = i + 1; j < birdsBlocks.length; j++) {
+      const b = birdsBlocks[j];
+      const aBounds = blockBounds(a);
+      const bBounds = blockBounds(b);
+      const overlapX = aBounds.halfWidth + bBounds.halfWidth - Math.abs(a.x - b.x);
+      const overlapY = aBounds.halfHeight + bBounds.halfHeight - Math.abs(a.y - b.y);
+      if (overlapX <= 0 || overlapY <= 0) continue;
+
+      if (overlapY < overlapX) {
+        const upper = a.y < b.y ? a : b;
+        const lower = upper === a ? b : a;
+        upper.y -= overlapY;
+        upper.vy = Math.min(upper.vy, lower.vy);
+      } else {
+        const direction = a.x < b.x ? -1 : 1;
+        const separation = overlapX / 2;
+        a.x += direction * separation;
+        b.x -= direction * separation;
+        const sharedVelocity = (a.vx + b.vx) * 0.35;
+        a.vx = Math.min(a.vx, sharedVelocity);
+        b.vx = Math.max(b.vx, sharedVelocity);
+        a.angularVelocity += direction * 0.8;
+        b.angularVelocity -= direction * 0.8;
+      }
+    }
+  }
+
+  for (const block of birdsBlocks) {
+    const bounds = blockBounds(block);
+    if (block.y + bounds.halfHeight >= ground) {
+      block.y = ground - bounds.halfHeight;
+      if (block.vy > 80) block.vy *= -0.12;
+      else block.vy = 0;
+      block.vx *= 0.86;
+      block.angularVelocity *= 0.88;
+    }
+    if (block.x - bounds.halfWidth < 0) {
+      block.x = bounds.halfWidth;
+      block.vx = Math.max(0, block.vx) * 0.35;
+    } else if (block.x + bounds.halfWidth > width) {
+      block.x = width - bounds.halfWidth;
+      block.vx = Math.min(0, block.vx) * 0.35;
+    }
+  }
 }
 
 function updateBirds(dt) {
@@ -1232,21 +1307,29 @@ function updateBirds(dt) {
       }
     }
 
-    for (let i = birdsBlocks.length - 1; i >= 0; i--) {
-      const block = birdsBlocks[i];
+    for (const block of birdsBlocks) {
       if (circleHitsBlock(bird, block)) {
         const impact = Math.hypot(bird.vx, bird.vy);
-        if (impact > 180) {
-          block.health -= 1;
-          birdsScore += 50;
-          birdsScoreEl.textContent = birdsScore;
-          bird.vx *= 0.82;
-          bird.vy *= -0.62;
-          if (block.health <= 0) birdsBlocks.splice(i, 1);
-        } else {
+        if (impact > 100 && bird.lastHitBlock !== block) {
+          bird.lastHitBlock = block;
+          block.vx += bird.vx * 0.2;
+          block.vy += bird.vy * 0.12;
+          block.angularVelocity += ((bird.x - block.x) / block.w) * (bird.vx >= 0 ? 5 : -5);
+          if (!block.scored) {
+            birdsScore += 50;
+            birdsScoreEl.textContent = birdsScore;
+            block.scored = true;
+          }
+          bird.vx *= 0.55;
+          bird.vy *= -0.35;
+        } else if (impact <= 100 && bird.lastHitBlock !== block) {
+          bird.lastHitBlock = block;
           bird.vx *= -0.38;
         }
       }
+    }
+    if (!birdsBlocks.some((block) => circleHitsBlock(bird, block))) {
+      bird.lastHitBlock = null;
     }
 
     if (bird.y + bird.radius >= ground) {
@@ -1273,6 +1356,7 @@ function updateBirds(dt) {
     birdsWaiting -= dt;
     if (birdsWaiting <= 0) launchNextBird();
   }
+  updateBirdBlocks(dt, ground, width);
 }
 
 function drawBirds() {
