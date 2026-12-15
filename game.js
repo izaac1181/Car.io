@@ -1163,6 +1163,9 @@ function startBirds(levelIndex = 0) {
   birdsScreen.classList.remove("hidden");
   homeScreen.classList.add("hidden");
 
+  // Read layout once after the screen becomes visible. This prevents a
+  // blank canvas when opening the game from an immediately hidden overlay.
+  void birdsCanvas.offsetHeight;
   const height = birdsCanvas.clientHeight || 520;
   const width = birdsCanvas.clientWidth || 360;
   birdsAnchor = { x: width * 0.34, y: height * 0.72 };
@@ -1190,6 +1193,12 @@ function startBirds(levelIndex = 0) {
   }));
   birdsLastTime = performance.now();
   resizeBirds();
+  requestAnimationFrame(() => {
+    if (birdsRunning) {
+      resizeBirds();
+      birdsLastTime = performance.now();
+    }
+  });
   birdsAnimationId = requestAnimationFrame(birdsLoop);
 }
 
