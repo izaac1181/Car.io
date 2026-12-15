@@ -2,7 +2,11 @@ const canvas = document.getElementById("game");
 const ctx = canvas.getContext("2d");
 const scoreEl = document.getElementById("score");
 const bestEl = document.getElementById("best");
+const codeScreen = document.getElementById("codeScreen");
 const homeScreen = document.getElementById("homeScreen");
+const codeForm = document.getElementById("codeForm");
+const accessCodeInput = document.getElementById("accessCode");
+const codeError = document.getElementById("codeError");
 const gameList = document.querySelector(".game-list");
 const gamesScrollUpButton = document.getElementById("gamesScrollUp");
 const gamesScrollDownButton = document.getElementById("gamesScrollDown");
@@ -138,6 +142,28 @@ function scrollGameList(direction) {
     behavior: "smooth",
   });
 }
+
+codeForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  if (accessCodeInput.value !== "2015") {
+    codeError.textContent = "That code isn't right. Try again.";
+    accessCodeInput.value = "";
+    accessCodeInput.setAttribute("aria-invalid", "true");
+    accessCodeInput.focus();
+    return;
+  }
+
+  codeError.textContent = "";
+  accessCodeInput.removeAttribute("aria-invalid");
+  codeScreen.classList.add("hidden");
+  homeScreen.classList.remove("hidden");
+  document.getElementById("driveFastCard").focus();
+});
+
+accessCodeInput.addEventListener("input", () => {
+  codeError.textContent = "";
+  accessCodeInput.removeAttribute("aria-invalid");
+});
 
 gameList.addEventListener("scroll", updateGameScrollButtons);
 gamesScrollUpButton.addEventListener("click", () => scrollGameList(-1));

@@ -29,7 +29,33 @@
         Brake
       </button>
 
-      <section id="homeScreen" class="overlay home-screen">
+      <section id="codeScreen" class="overlay code-screen" aria-labelledby="codeTitle">
+        <div class="code-card">
+          <p class="eyebrow">Night run</p>
+          <h1 id="codeTitle">ACCESS<br />CODE</h1>
+          <p class="code-description">Enter your code to access the games.</p>
+          <form id="codeForm" class="code-form">
+            <label for="accessCode">Access code</label>
+            <input
+              id="accessCode"
+              name="accessCode"
+              type="password"
+              inputmode="numeric"
+              autocomplete="off"
+              maxlength="4"
+              aria-describedby="codeError"
+              required
+            />
+            <p id="codeError" class="code-error" aria-live="polite"></p>
+            <button class="start-button" type="submit">
+              <span>Enter games</span>
+              <b aria-hidden="true">›</b>
+            </button>
+          </form>
+        </div>
+      </section>
+
+      <section id="homeScreen" class="overlay home-screen hidden">
         <header class="home-header">
           <div>
             <p class="eyebrow">Arcade</p>
