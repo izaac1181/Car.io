@@ -145,7 +145,7 @@ function scrollGameList(direction) {
 
 codeForm.addEventListener("submit", (event) => {
   event.preventDefault();
-  if (accessCodeInput.value !== "2015") {
+  if (accessCodeInput.value !== "1181159357") {
     codeError.textContent = "That code isn't right. Try again.";
     accessCodeInput.value = "";
     accessCodeInput.setAttribute("aria-invalid", "true");
