@@ -1539,7 +1539,7 @@ function birdsLoop(time) {
   if (birdsRunning) birdsAnimationId = requestAnimationFrame(birdsLoop);
 }
 
-document.getElementById("angryBirdsCard").addEventListener("click", startBirds);
+document.getElementById("angryBirdsCard").addEventListener("click", () => startBirds());
 document.getElementById("birdsReplay").addEventListener("click", () => {
   if (!birdsWon) {
     startBirds(birdsLevelIndex);
