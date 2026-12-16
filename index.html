@@ -421,6 +421,7 @@
             <span>Race again</span>
             <b aria-hidden="true">↻</b>
           </button>
+          <button id="slicksResultsShopButton" class="jumper-secondary-button" type="button">Visit car shop</button>
           <button id="slicksExitButton" class="jumper-secondary-button" type="button">Back to games</button>
         </div>
         <section id="slicksTrackSelect" class="slicks-track-select" aria-label="Choose a race track">
@@ -433,11 +434,28 @@
               <button type="button" data-track-index="2">Canyon Loop</button>
             </div>
             <p id="slicksTrackDescription" class="slicks-track-description"></p>
+            <button id="slicksTrackShopButton" class="slicks-track-shop-button" type="button">
+              Car shop · <span id="slicksTrackCoinBalance">0</span> Pit Coins
+            </button>
             <button id="slicksStartButton" type="button" class="start-button">
               <span>Start race</span>
               <b aria-hidden="true">›</b>
             </button>
             <button id="slicksTrackBack" class="jumper-secondary-button" type="button">Back to games</button>
+          </div>
+        </section>
+        <section id="slicksShop" class="slicks-shop hidden" aria-label="Slicks car shop">
+          <div class="slicks-shop-panel">
+            <header class="slicks-shop-header">
+              <div>
+                <p class="eyebrow">Pit Coin garage</p>
+                <h2>Choose your car</h2>
+              </div>
+              <button id="slicksShopClose" type="button" aria-label="Close car shop">×</button>
+            </header>
+            <p class="slicks-shop-balance">Pit Coins <strong id="slicksShopBalance">0</strong></p>
+            <div id="slicksCarList" class="slicks-car-list"></div>
+            <button id="slicksShopBack" class="jumper-secondary-button" type="button">Back</button>
           </div>
         </section>
       </section>

@@ -120,6 +120,8 @@ function updateCoinHud() {
   coinsEl.textContent = state.coins;
   document.getElementById("jumperCoinBalance").textContent = state.coins;
   document.getElementById("jumperShopCoinBalance").textContent = state.coins;
+  document.getElementById("slicksTrackCoinBalance").textContent = state.coins;
+  document.getElementById("slicksShopBalance").textContent = state.coins;
 }
 
 function changePitCoins(amount) {
@@ -128,6 +130,7 @@ function changePitCoins(amount) {
   updateCoinHud();
   renderGarage();
   if (typeof renderJumperShop === "function") renderJumperShop();
+  if (typeof renderSlicksShop === "function") renderSlicksShop();
 }
 
 function renderGarage() {
@@ -2946,6 +2949,8 @@ const slicksResultTitle = document.getElementById("slicksResultTitle");
 const slicksResultTime = document.getElementById("slicksResultTime");
 const slicksTrackSelect = document.getElementById("slicksTrackSelect");
 const slicksTrackDescription = document.getElementById("slicksTrackDescription");
+const slicksShop = document.getElementById("slicksShop");
+const slicksCarList = document.getElementById("slicksCarList");
 const SLICKS_LAPS = 3;
 const slicksControls = { left: false, right: false, gas: false, brake: false };
 const slicksTracks = [
@@ -2977,6 +2982,21 @@ const slicksTracks = [
     line: "#ff805a",
   },
 ];
+const slicksCars = [
+  { id: "stock", name: "Stock Coupe", price: 0, color: "#ff625c", benefit: "Balanced and free", speed: 1, acceleration: 1, handling: 1, grip: 1 },
+  { id: "turbo", name: "Turbo GT", price: 20, color: "#58d7ee", benefit: "More speed and acceleration", speed: 1.12, acceleration: 1.14, handling: 1, grip: 1.05 },
+  { id: "rally", name: "Rally Coupe", price: 35, color: "#9ce16b", benefit: "Extra grip keeps you on track", speed: 1.06, acceleration: 1.08, handling: 1.04, grip: 1.42 },
+  { id: "neon", name: "Neon V8", price: 55, color: "#d68aff", benefit: "Top speed with steady handling", speed: 1.2, acceleration: 1.12, handling: 1.08, grip: 1.25 },
+];
+const slicksCarsById = new Map(slicksCars.map((car) => [car.id, car]));
+const unlockedSlicksCars = new Set(
+  (localStorage.getItem("slicks80OwnedCars") || "stock")
+    .split(",")
+    .filter((id) => slicksCarsById.has(id)),
+);
+unlockedSlicksCars.add("stock");
+let selectedSlicksCarId = localStorage.getItem("slicks80SelectedCar") || "stock";
+if (!unlockedSlicksCars.has(selectedSlicksCarId)) selectedSlicksCarId = "stock";
 let slicksTrackIndex = Math.max(
   0,
   Math.min(slicksTracks.length - 1, Number(localStorage.getItem("slicks80TrackIndex")) || 0),
@@ -3005,8 +3025,8 @@ function slicksDimensions() {
     height,
     centerX: width / 2,
     centerY: height / 2,
-    radiusX: width * 0.34,
-    radiusY: height * 0.36,
+    radiusX: width * 0.28,
+    radiusY: height * 0.32,
   };
 }
 
@@ -3035,7 +3055,7 @@ function buildSlicksTrack() {
   const sampleCount = 320;
   slicksTrackSamples = [];
   slicksTrackLength = 0;
-  slicksTrackWidth = Math.min(dimensions.width, dimensions.height) * 0.105;
+  slicksTrackWidth = Math.min(dimensions.width, dimensions.height) * 0.315;
   for (let index = 0; index < sampleCount; index++) {
     const point = slicksTrackPointAtAngle(index / sampleCount * Math.PI * 2, dimensions);
     if (index > 0) {
@@ -3158,7 +3178,7 @@ function resizeSlicks() {
     for (const rival of slicksRivals) {
       rival.progress *= scale;
       rival.speed *= scale;
-      rival.offset *= slicksTrackWidth / (Math.min(oldWidth, oldHeight) * 0.105);
+      rival.offset *= slicksTrackWidth / (Math.min(oldWidth, oldHeight) * 0.315);
     }
   } else if (!slicksRunning) {
     const start = slicksTrackPointAtDistance(0);
@@ -3199,6 +3219,40 @@ function renderSlicksTrackChoices() {
   slicksTrackDescription.textContent = slicksTracks[slicksTrackIndex].description;
 }
 
+function renderSlicksShop() {
+  slicksCarList.replaceChildren();
+  for (const car of slicksCars) {
+    const unlocked = unlockedSlicksCars.has(car.id);
+    const selected = car.id === selectedSlicksCarId;
+    const card = document.createElement("article");
+    card.className = "slicks-car-card";
+
+    const swatch = document.createElement("span");
+    swatch.className = "slicks-car-swatch";
+    swatch.style.backgroundColor = car.color;
+    swatch.style.color = car.color;
+    swatch.setAttribute("aria-hidden", "true");
+
+    const copy = document.createElement("span");
+    copy.className = "slicks-car-copy";
+    const name = document.createElement("strong");
+    name.textContent = car.name;
+    const benefit = document.createElement("span");
+    benefit.textContent = car.benefit;
+    copy.append(name, benefit);
+
+    const action = document.createElement("button");
+    action.type = "button";
+    action.dataset.slicksCarId = car.id;
+    action.disabled = selected || (!unlocked && state.coins < car.price);
+    action.textContent = selected
+      ? "Selected"
+      : unlocked ? "Choose" : `Buy · ${car.price}`;
+    card.append(swatch, copy, action);
+    slicksCarList.append(card);
+  }
+}
+
 function selectSlicksTrack(index) {
   slicksTrackIndex = Math.max(0, Math.min(index, slicksTracks.length - 1));
   localStorage.setItem("slicks80TrackIndex", String(slicksTrackIndex));
@@ -3224,9 +3278,9 @@ function startSlicks() {
   };
   const maxSpeed = Math.min(slicksCanvas.clientWidth, slicksCanvas.clientHeight) * 0.66;
   slicksRivals = [
-    { name: "Violet", progress: slicksTrackLength * 0.12, speed: maxSpeed * 0.58, offset: -slicksTrackWidth * 0.22, color: "#b16cff" },
-    { name: "Cyan", progress: slicksTrackLength * 0.4, speed: maxSpeed * 0.64, offset: 0, color: "#56e0d1" },
-    { name: "Gold", progress: slicksTrackLength * 0.68, speed: maxSpeed * 0.7, offset: slicksTrackWidth * 0.22, color: "#ffcc54" },
+    { name: "Violet", progress: slicksTrackLength * 0.12, speed: maxSpeed * 0.48, offset: -slicksTrackWidth * 0.22, color: "#b16cff" },
+    { name: "Cyan", progress: slicksTrackLength * 0.4, speed: maxSpeed * 0.52, offset: 0, color: "#56e0d1" },
+    { name: "Gold", progress: slicksTrackLength * 0.68, speed: maxSpeed * 0.56, offset: slicksTrackWidth * 0.22, color: "#ffcc54" },
   ];
   for (const patch of slicksOilPatches) patch.lap = -1;
   Object.keys(slicksControls).forEach((control) => { slicksControls[control] = false; });
@@ -3270,10 +3324,11 @@ function formatSlicksTime(seconds) {
 function updateSlicks(dt) {
   slicksElapsed += dt;
   const steering = Number(slicksControls.right) - Number(slicksControls.left);
+  const car = slicksCarsById.get(selectedSlicksCarId);
   slicksPlayer.spin = Math.max(0, slicksPlayer.spin - dt);
   slicksPlayer.collision = Math.max(0, slicksPlayer.collision - dt);
   const speed = Math.hypot(slicksPlayer.vx, slicksPlayer.vy);
-  const turnRate = 0.65 + Math.min(1, speed / 150) * 2.05;
+  const turnRate = (0.45 + Math.min(1, speed / 180) * 1.5) * car.handling;
   slicksPlayer.angle += steering * turnRate * dt;
   if (slicksPlayer.spin > 0) {
     slicksPlayer.angle += Math.sin(slicksElapsed * 32) * dt * 1.1;
@@ -3283,18 +3338,25 @@ function updateSlicks(dt) {
   const offTrack = Math.abs(beforeMove.lateral) > slicksTrackWidth * 0.5;
   if (slicksControls.gas) {
     const acceleration = Math.min(slicksCanvas.clientWidth, slicksCanvas.clientHeight) *
-      (offTrack ? 0.35 : 0.82);
+      (offTrack ? 0.68 : 1) * car.acceleration;
     slicksPlayer.vx += Math.cos(slicksPlayer.angle) * acceleration * dt;
     slicksPlayer.vy += Math.sin(slicksPlayer.angle) * acceleration * dt;
   }
-  const drag = Math.exp(-(offTrack ? 2.1 : 0.28) * dt);
+  const drag = Math.exp(-(offTrack ? 1.1 : 0.18) * dt);
   slicksPlayer.vx *= drag;
   slicksPlayer.vy *= drag;
   if (slicksControls.brake) {
     slicksPlayer.vx *= Math.exp(-2.4 * dt);
     slicksPlayer.vy *= Math.exp(-2.4 * dt);
   }
-  const maxSpeed = Math.min(slicksCanvas.clientWidth, slicksCanvas.clientHeight) * 0.66;
+  const headingX = Math.cos(slicksPlayer.angle);
+  const headingY = Math.sin(slicksPlayer.angle);
+  const forwardSpeed = slicksPlayer.vx * headingX + slicksPlayer.vy * headingY;
+  const lateralSpeed = -slicksPlayer.vx * headingY + slicksPlayer.vy * headingX;
+  const grip = Math.exp(-(offTrack ? 1.5 : 5.5) * car.grip * dt);
+  slicksPlayer.vx = headingX * forwardSpeed - headingY * lateralSpeed * grip;
+  slicksPlayer.vy = headingY * forwardSpeed + headingX * lateralSpeed * grip;
+  const maxSpeed = Math.min(slicksCanvas.clientWidth, slicksCanvas.clientHeight) * 0.72 * car.speed;
   const updatedSpeed = Math.hypot(slicksPlayer.vx, slicksPlayer.vy);
   if (updatedSpeed > maxSpeed) {
     const scale = maxSpeed / updatedSpeed;
@@ -3338,9 +3400,9 @@ function updateSlicks(dt) {
       Math.abs(projection.lateral - patch.lateral) < slicksTrackWidth * 0.24
     ) {
       patch.lap = slicksPlayer.laps;
-      slicksPlayer.spin = 0.7;
-      slicksPlayer.vx *= 0.55;
-      slicksPlayer.vy *= 0.55;
+      slicksPlayer.spin = 0.5;
+      slicksPlayer.vx *= 0.72;
+      slicksPlayer.vy *= 0.72;
       break;
     }
   }
@@ -3349,8 +3411,8 @@ function updateSlicks(dt) {
     for (const rival of slicksRivals) {
       const rivalPoint = slicksTrackPointAtDistance(rival.progress, rival.offset);
       if (Math.hypot(slicksPlayer.x - rivalPoint.x, slicksPlayer.y - rivalPoint.y) < slicksTrackWidth * 0.5) {
-        slicksPlayer.vx *= 0.58;
-        slicksPlayer.vy *= 0.58;
+        slicksPlayer.vx *= 0.75;
+        slicksPlayer.vy *= 0.75;
         slicksPlayer.collision = 0.8;
         break;
       }
@@ -3492,7 +3554,13 @@ function drawSlicks() {
     const point = slicksTrackPointAtDistance(rival.progress, rival.offset);
     drawSlicksCar(point.x, point.y, Math.atan2(point.tangentY, point.tangentX), rival.color);
   }
-  drawSlicksCar(slicksPlayer.x, slicksPlayer.y, slicksPlayer.angle, "#ff625c", true);
+  drawSlicksCar(
+    slicksPlayer.x,
+    slicksPlayer.y,
+    slicksPlayer.angle,
+    slicksCarsById.get(selectedSlicksCarId).color,
+    true,
+  );
 
   slicksCtx.fillStyle = "#fff3c9";
   slicksCtx.font = "900 10px ui-monospace, monospace";
@@ -3563,6 +3631,38 @@ document.getElementById("slicksStartButton").addEventListener("click", startSlic
 document.getElementById("slicksTrackBack").addEventListener("click", () => {
   document.getElementById("slicksHomeButton").click();
 });
+document.getElementById("slicksTrackShopButton").addEventListener("click", () => {
+  renderSlicksShop();
+  slicksShop.classList.remove("hidden");
+});
+document.getElementById("slicksResultsShopButton").addEventListener("click", () => {
+  renderSlicksShop();
+  slicksShop.classList.remove("hidden");
+});
+document.getElementById("slicksShopClose").addEventListener("click", () => {
+  slicksShop.classList.add("hidden");
+});
+document.getElementById("slicksShopBack").addEventListener("click", () => {
+  slicksShop.classList.add("hidden");
+});
+slicksCarList.addEventListener("click", (event) => {
+  const action = event.target.closest("button[data-slicks-car-id]");
+  if (!action) return;
+  const car = slicksCarsById.get(action.dataset.slicksCarId);
+  if (!car) return;
+
+  if (!unlockedSlicksCars.has(car.id)) {
+    if (state.coins < car.price) return;
+    changePitCoins(-car.price);
+    unlockedSlicksCars.add(car.id);
+    localStorage.setItem("slicks80OwnedCars", [...unlockedSlicksCars].join(","));
+  }
+  selectedSlicksCarId = car.id;
+  localStorage.setItem("slicks80SelectedCar", car.id);
+  renderSlicksShop();
+  drawSlicks();
+});
+renderSlicksShop();
 document.getElementById("slicksReplay").addEventListener("click", startSlicks);
 document.getElementById("slicksHomeButton").addEventListener("click", () => {
   slicksRunning = false;
