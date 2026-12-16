@@ -1903,17 +1903,21 @@ h1 {
 .slicks-track-choices {
   width: 100%;
   display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
+  max-height: min(230px, 34dvh);
+  overflow-y: auto;
+  align-content: start;
 }
 
 .slicks-track-choices button {
-  min-height: 44px;
+  min-height: 40px;
   border: 1px solid rgba(255,255,255,0.12);
   border-radius: 11px;
   color: #d7d1e8;
   background: #28243a;
   font: inherit;
-  font-size: 13px;
+  font-size: 11px;
   font-weight: 900;
   cursor: pointer;
 }

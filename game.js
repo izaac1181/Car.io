@@ -2958,6 +2958,7 @@ const slicksTracks = [
     name: "Sunset Oval",
     description: "A fast, wide oval with long sweeping turns.",
     shape: "oval",
+    difficulty: 1,
     grass: "#185337",
     road: "#40404e",
     edge: "#f4c84e",
@@ -2967,6 +2968,7 @@ const slicksTracks = [
     name: "Neon Switchback",
     description: "A winding course with quick direction changes.",
     shape: "switchback",
+    difficulty: 2,
     grass: "#164942",
     road: "#3d4658",
     edge: "#64d9d2",
@@ -2976,11 +2978,29 @@ const slicksTracks = [
     name: "Canyon Loop",
     description: "A tighter, uneven circuit through the desert.",
     shape: "canyon",
+    difficulty: 3,
     grass: "#55402d",
     road: "#49414a",
     edge: "#e8b550",
     line: "#ff805a",
   },
+  { name: "Harbor Sweep", description: "A gentle rolling route along the docks.", shape: "technical", difficulty: 4, lobes: 2, amplitude: 0.035, phase: 0.2, grass: "#205248", road: "#3d4651", edge: "#55d4c7", line: "#d991ff" },
+  { name: "Pine Ridge", description: "Low hills begin to tighten the racing line.", shape: "technical", difficulty: 5, lobes: 2, amplitude: 0.05, phase: 0.8, grass: "#28543a", road: "#41464a", edge: "#a6dc70", line: "#f4c84e" },
+  { name: "City Chicane", description: "Three sharper bends through the city.", shape: "technical", difficulty: 6, lobes: 3, amplitude: 0.055, phase: 1.1, grass: "#414153", road: "#343541", edge: "#f064a8", line: "#f5cf61" },
+  { name: "Dust Devil", description: "A dusty course with stronger side-to-side turns.", shape: "technical", difficulty: 7, lobes: 3, amplitude: 0.07, phase: 2.1, grass: "#725333", road: "#50454a", edge: "#f2ae54", line: "#ff775e" },
+  { name: "Moonlight Run", description: "A flowing night course with tighter curves.", shape: "technical", difficulty: 8, lobes: 3, amplitude: 0.085, phase: 0.5, grass: "#20374c", road: "#383c51", edge: "#71d9ea", line: "#c27cff" },
+  { name: "Twin Peaks", description: "Four quick rises make it harder to hold the line.", shape: "technical", difficulty: 9, lobes: 4, amplitude: 0.08, phase: 1.6, grass: "#34543b", road: "#41464b", edge: "#85d970", line: "#f7d15b" },
+  { name: "Night Shift", description: "A narrow-feeling rhythm of alternating bends.", shape: "technical", difficulty: 10, lobes: 4, amplitude: 0.095, phase: 0.4, grass: "#282b50", road: "#38384d", edge: "#8e83ff", line: "#f35cb4" },
+  { name: "Redline Pass", description: "Fast curves and a more demanding racing line.", shape: "technical", difficulty: 11, lobes: 4, amplitude: 0.11, phase: 2.4, grass: "#614b36", road: "#443f46", edge: "#ff855a", line: "#ffe16a" },
+  { name: "Electric Coast", description: "Five rolling sections test your steering timing.", shape: "technical", difficulty: 12, lobes: 5, amplitude: 0.105, phase: 0.7, grass: "#194a50", road: "#3a4653", edge: "#53e4d8", line: "#f17bd3" },
+  { name: "Switchyard", description: "A busy sequence of tighter left-right transitions.", shape: "technical", difficulty: 13, lobes: 5, amplitude: 0.12, phase: 1.9, grass: "#385344", road: "#3f424a", edge: "#f2c450", line: "#69d8ff" },
+  { name: "Viper Valley", description: "Five sharper bends with little time to settle.", shape: "technical", difficulty: 14, lobes: 5, amplitude: 0.135, phase: 2.8, grass: "#4b5030", road: "#414044", edge: "#bbdc5c", line: "#ff805b" },
+  { name: "Turbine Turn", description: "Six fast kinks demand careful throttle control.", shape: "technical", difficulty: 15, lobes: 6, amplitude: 0.125, phase: 0.3, grass: "#284c55", road: "#3d434d", edge: "#58d8e6", line: "#f3a05b" },
+  { name: "Blacktop Bend", description: "A punchy, uneven course with frequent turns.", shape: "technical", difficulty: 16, lobes: 6, amplitude: 0.145, phase: 1.4, grass: "#393744", road: "#373742", edge: "#f36aa9", line: "#ffce59" },
+  { name: "Thunder Road", description: "Six strong swings and a crowded oil line.", shape: "technical", difficulty: 17, lobes: 6, amplitude: 0.16, phase: 2.3, grass: "#4b4d35", road: "#42424a", edge: "#f0bf50", line: "#f47e63" },
+  { name: "Neon Spiral", description: "Seven rapid bends make this a serious test.", shape: "technical", difficulty: 18, lobes: 7, amplitude: 0.15, phase: 0.9, grass: "#343552", road: "#3b3d51", edge: "#a184ff", line: "#52e3d1" },
+  { name: "Firetrail", description: "A jagged route with eight oil patches per lap.", shape: "technical", difficulty: 19, lobes: 7, amplitude: 0.165, phase: 2.6, grass: "#684336", road: "#4a4145", edge: "#ff7955", line: "#ffe06c" },
+  { name: "Final Lap", description: "The toughest circuit: eight rapid bends and nine slicks.", shape: "technical", difficulty: 20, lobes: 8, amplitude: 0.17, phase: 0.4, grass: "#2b3c58", road: "#373b4c", edge: "#f4c84e", line: "#f45bb5" },
 ];
 const slicksCars = [
   { id: "stock", name: "Stock Coupe", price: 0, color: "#ff625c", benefit: "Balanced and free", speed: 1, acceleration: 1, handling: 1, grip: 1 },
@@ -3025,8 +3045,8 @@ function slicksDimensions() {
     height,
     centerX: width / 2,
     centerY: height / 2,
-    radiusX: width * 0.28,
-    radiusY: height * 0.32,
+    radiusX: width * 0.255,
+    radiusY: height * 0.27,
   };
 }
 
@@ -3043,6 +3063,10 @@ function slicksTrackPointAtAngle(angle, dimensions = slicksDimensions()) {
     const bend = 0.78 + Math.cos(angle * 2) * 0.22;
     x = cos * bend;
     y = sin * (0.78 + Math.cos(angle * 2 + 0.6) * 0.22);
+  } else if (track.shape === "technical") {
+    const radius = 1 + track.amplitude * Math.sin(track.lobes * angle + track.phase);
+    x = cos * radius;
+    y = sin * radius;
   }
   return {
     x: dimensions.centerX + dimensions.radiusX * x,
@@ -3078,11 +3102,12 @@ function buildSlicksTrack() {
     slicksTrackSamples[index].normalX = -tangentY;
     slicksTrackSamples[index].normalY = tangentX;
   }
-  slicksOilPatches = [
-    { fraction: 0.16, offset: -0.2, lap: -1 },
-    { fraction: 0.48, offset: 0.2, lap: -1 },
-    { fraction: 0.76, offset: -0.22, lap: -1 },
-  ].map((patch) => ({
+  const patchCount = 3 + Math.floor((slicksTracks[slicksTrackIndex].difficulty - 1) / 3);
+  slicksOilPatches = Array.from({ length: patchCount }, (_, index) => ({
+    fraction: 0.08 + ((index + 0.5) / patchCount) * 0.84,
+    offset: index % 2 === 0 ? -0.28 : 0.28,
+    lap: -1,
+  })).map((patch) => ({
     ...patch,
     distance: slicksTrackLength * patch.fraction,
     lateral: slicksTrackWidth * patch.offset,
@@ -3211,12 +3236,19 @@ function openSlicksTrackSelect() {
 }
 
 function renderSlicksTrackChoices() {
-  const choices = document.querySelectorAll(".slicks-track-choices button");
-  choices.forEach((button) => {
-    button.classList.toggle("selected", Number(button.dataset.trackIndex) === slicksTrackIndex);
-    button.setAttribute("aria-pressed", String(Number(button.dataset.trackIndex) === slicksTrackIndex));
+  const choices = document.querySelector(".slicks-track-choices");
+  choices.replaceChildren();
+  slicksTracks.forEach((track, index) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.dataset.trackIndex = String(index);
+    button.classList.toggle("selected", index === slicksTrackIndex);
+    button.setAttribute("aria-pressed", String(index === slicksTrackIndex));
+    button.textContent = `${String(index + 1).padStart(2, "0")} · ${track.name}`;
+    choices.append(button);
   });
-  slicksTrackDescription.textContent = slicksTracks[slicksTrackIndex].description;
+  const track = slicksTracks[slicksTrackIndex];
+  slicksTrackDescription.textContent = `Difficulty ${track.difficulty} of ${slicksTracks.length} · ${track.description}`;
 }
 
 function renderSlicksShop() {
@@ -3277,10 +3309,11 @@ function startSlicks() {
     collision: 0,
   };
   const maxSpeed = Math.min(slicksCanvas.clientWidth, slicksCanvas.clientHeight) * 0.66;
+  const rivalSpeed = 0.46 + (slicksTracks[slicksTrackIndex].difficulty - 1) * 0.018;
   slicksRivals = [
-    { name: "Violet", progress: slicksTrackLength * 0.12, speed: maxSpeed * 0.48, offset: -slicksTrackWidth * 0.22, color: "#b16cff" },
-    { name: "Cyan", progress: slicksTrackLength * 0.4, speed: maxSpeed * 0.52, offset: 0, color: "#56e0d1" },
-    { name: "Gold", progress: slicksTrackLength * 0.68, speed: maxSpeed * 0.56, offset: slicksTrackWidth * 0.22, color: "#ffcc54" },
+    { name: "Violet", progress: slicksTrackLength * 0.12, speed: maxSpeed * rivalSpeed, offset: -slicksTrackWidth * 0.22, color: "#b16cff" },
+    { name: "Cyan", progress: slicksTrackLength * 0.4, speed: maxSpeed * (rivalSpeed + 0.04), offset: 0, color: "#56e0d1" },
+    { name: "Gold", progress: slicksTrackLength * 0.68, speed: maxSpeed * (rivalSpeed + 0.08), offset: slicksTrackWidth * 0.22, color: "#ffcc54" },
   ];
   for (const patch of slicksOilPatches) patch.lap = -1;
   Object.keys(slicksControls).forEach((control) => { slicksControls[control] = false; });
@@ -3297,21 +3330,25 @@ function startSlicks() {
   slicksAnimationId = requestAnimationFrame(slicksLoop);
 }
 
-function finishSlicksRace(won) {
+function finishSlicksRace() {
   slicksRunning = false;
   cancelAnimationFrame(slicksAnimationId);
   Object.keys(slicksControls).forEach((control) => { slicksControls[control] = false; });
   document.querySelectorAll(".slicks-controls button").forEach((button) => button.classList.remove("pressed"));
   const place = 1 + slicksRivals.filter((rival) => rival.progress > slicksPlayer.progress).length;
-  slicksResultTitle.textContent = won ? "You won!" : `You placed ${place}${place === 2 ? "nd" : place === 3 ? "rd" : "th"}`;
+  const reward = place === 1 ? 15 : place === 2 ? 10 : place === 3 ? 5 : 0;
+  if (reward > 0) changePitCoins(reward);
+  slicksResultTitle.textContent = place === 1 ? "You won!" : `You placed ${place}${place === 2 ? "nd" : place === 3 ? "rd" : "th"}`;
   const time = formatSlicksTime(slicksElapsed);
   let record = "";
-  if (won && slicksElapsed < slicksBestTime) {
+  if (place === 1 && slicksElapsed < slicksBestTime) {
     slicksBestTime = slicksElapsed;
     localStorage.setItem("slicks80BestTime", String(slicksBestTime));
     record = " · New record!";
   }
-  slicksResultTime.textContent = `Race time ${time}${record}`;
+  slicksResultTime.textContent = reward
+    ? `Race time ${time} · +${reward} Pit Coins${record}`
+    : `Race time ${time} · 4th place: no coins`;
   slicksResults.classList.remove("hidden");
   drawSlicks();
 }
@@ -3422,9 +3459,9 @@ function updateSlicks(dt) {
   updateSlicksHud();
   const finishLine = SLICKS_LAPS * slicksTrackLength;
   if (slicksPlayer.laps >= SLICKS_LAPS) {
-    finishSlicksRace(slicksRivals.every((rival) => rival.progress < finishLine));
+    finishSlicksRace();
   } else if (slicksRivals.some((rival) => rival.progress >= finishLine)) {
-    finishSlicksRace(false);
+    finishSlicksRace();
   }
 }
 

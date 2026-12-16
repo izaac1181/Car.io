@@ -6,4 +6,4 @@ Jumper is a 100-level platform game. Every level has moving platforms, paired po
 
 Drive Fast and Jumper both award Pit Coins, which can be spent in the car garage or Jumper shop. Existing coin balances are carried over automatically.
 
-Slicks '80 is a three-lap retro racer with three selectable circuits: Sunset Oval, Neon Switchback, and Canyon Loop. Its tracks are extra-wide and rival cars are slower for an easier race. Left / Right or A / D rotate the car to steer; Up / W accelerates and Down / S brakes. Spend shared Pit Coins in the Slicks car shop to unlock faster cars with improved grip.
+Slicks '80 is a three-lap retro racer with 20 selectable circuits that increase in difficulty. Its tracks are extra-wide and rival cars are slower for an easier race. Left / Right or A / D rotate the car to steer; Up / W accelerates and Down / S brakes. Earn 15, 10, or 5 shared Pit Coins for 1st, 2nd, or 3rd place; 4th place earns none. Spend coins in the Slicks car shop to unlock faster cars with improved grip.
