@@ -122,6 +122,7 @@ function updateCoinHud() {
   document.getElementById("jumperShopCoinBalance").textContent = state.coins;
   document.getElementById("slicksTrackCoinBalance").textContent = state.coins;
   document.getElementById("slicksShopBalance").textContent = state.coins;
+  document.getElementById("mazeShopBalance").textContent = state.coins;
 }
 
 function changePitCoins(amount) {
@@ -131,6 +132,7 @@ function changePitCoins(amount) {
   renderGarage();
   if (typeof renderJumperShop === "function") renderJumperShop();
   if (typeof renderSlicksShop === "function") renderSlicksShop();
+  renderMazeShop();
 }
 
 function renderGarage() {
@@ -3723,19 +3725,60 @@ const mazeJoystick = document.getElementById("mazeJoystick");
 const mazeJoystickKnob = document.getElementById("mazeJoystickKnob");
 const mazeCoinCount = document.getElementById("mazeCoinCount");
 const mazeMessage = document.getElementById("mazeMessage");
+const mazeHealthValue = document.getElementById("mazeHealthValue");
+const mazeHealthBar = document.getElementById("mazeHealthBar");
+const mazeHealthTrack = mazeHealthBar.parentElement;
+const mazeShop = document.getElementById("mazeShop");
+const mazeShopItems = document.getElementById("mazeShopItems");
+const mazeGameOver = document.getElementById("mazeGameOver");
+const mazeAttackButton = document.getElementById("mazeAttackButton");
 const MAZE_SIZE = 17;
+const MAZE_ITEM_PRICES = { flashlight: 8, gun: 18, ammo: 4, knife: 6 };
 const mazeInput = { x: 0, y: 0 };
 const mazeKeys = new Set();
 const mazeChunks = new Map();
 let mazePlayer = { x: 1.5, y: 1.5, angle: 0, pitch: 0 };
+let mazeHealth = 100;
+let mazeInventory = loadMazeInventory();
 let mazeCollected = 0;
 let mazeRunning = false;
+let mazeShopWasRunning = false;
+let mazeAttackCooldown = 0;
+let mazeAttackFlash = 0;
 let mazeLastTime = 0;
 let mazeAnimationId = 0;
 let mazeLookPointer = null;
 let mazeLookLast = null;
 let mazeLookStart = null;
 let mazeJoystickPointer = null;
+
+function loadMazeInventory() {
+  const saved = localStorage.getItem("mazeOfDoomInventory");
+  if (!saved) return { flashlight: false, flashlightOn: false, gun: false, ammo: 0, knife: false, weapon: null };
+  try {
+    const inventory = JSON.parse(saved);
+    const flashlight = inventory.flashlight === true;
+    const gun = inventory.gun === true;
+    const knife = inventory.knife === true;
+    return {
+      flashlight,
+      flashlightOn: flashlight && inventory.flashlightOn === true,
+      gun,
+      ammo: Number.isSafeInteger(inventory.ammo) ? Math.max(0, inventory.ammo) : 0,
+      knife,
+      weapon: inventory.weapon === "gun" && gun || inventory.weapon === "knife" && knife
+        ? inventory.weapon
+        : null,
+    };
+  } catch (error) {
+    console.error("Could not load Maze of Doom inventory:", error);
+    return { flashlight: false, flashlightOn: false, gun: false, ammo: 0, knife: false, weapon: null };
+  }
+}
+
+function saveMazeInventory() {
+  localStorage.setItem("mazeOfDoomInventory", JSON.stringify(mazeInventory));
+}
 
 function mazeShuffle(items) {
   for (let index = items.length - 1; index > 0; index -= 1) {
@@ -3810,7 +3853,19 @@ function createMazeChunk(chunkX, chunkY) {
     }
   }
   const coins = mazeShuffle(passages).slice(0, 8).map((coin) => ({ ...coin, collected: false }));
-  return { map, coins };
+  const monsterPassages = passages.filter(({ x, y }) =>
+    chunkX !== 0 || chunkY !== 0 || Math.hypot(x - 1.5, y - 1.5) > 6);
+  const monsters = mazeShuffle(monsterPassages)
+    .slice(0, monsterPassages.length ? 1 + Number(Math.random() < 0.35) : 0)
+    .map(({ x, y }) => ({
+      x: chunkX * MAZE_SIZE + x,
+      y: chunkY * MAZE_SIZE + y,
+      health: 2,
+      attackTimer: 0.6,
+      pathTimer: 0,
+      path: [],
+    }));
+  return { map, coins, monsters };
 }
 
 function ensureMazeChunk(chunkX, chunkY) {
@@ -3847,6 +3902,18 @@ function nearbyMazeCoins() {
   return coins;
 }
 
+function nearbyMazeMonsters() {
+  const chunkX = Math.floor(mazePlayer.x / MAZE_SIZE);
+  const chunkY = Math.floor(mazePlayer.y / MAZE_SIZE);
+  const monsters = [];
+  for (let y = chunkY - 1; y <= chunkY + 1; y += 1) {
+    for (let x = chunkX - 1; x <= chunkX + 1; x += 1) {
+      monsters.push(...ensureMazeChunk(x, y).monsters);
+    }
+  }
+  return monsters;
+}
+
 function resizeMaze() {
   const rect = mazeCanvas.getBoundingClientRect();
   if (!rect.width || !rect.height) return;
@@ -3859,9 +3926,14 @@ function resizeMaze() {
 
 function startMaze() {
   mazeScreen.classList.remove("hidden");
+  mazeGameOver.classList.add("hidden");
+  mazeShop.classList.add("hidden");
   mazePlayer = { x: 1.5, y: 1.5, angle: 0, pitch: 0 };
   mazeChunks.clear();
   mazeCollected = 0;
+  mazeHealth = 100;
+  mazeAttackCooldown = 0;
+  updateMazeHealth();
   ensureMazeChunksAroundPlayer();
   resizeMaze();
   mazeInput.x = 0;
@@ -3878,6 +3950,8 @@ function startMaze() {
 function stopMaze() {
   mazeRunning = false;
   cancelAnimationFrame(mazeAnimationId);
+  mazeShop.classList.add("hidden");
+  mazeGameOver.classList.add("hidden");
   mazeKeys.clear();
   mazeLookPointer = null;
   mazeLookStart = null;
@@ -3918,7 +3992,106 @@ function collectMazeCoins() {
   }
 }
 
+function updateMazeHealth() {
+  mazeHealthValue.textContent = `${mazeHealth}%`;
+  mazeHealthBar.style.width = `${mazeHealth}%`;
+  mazeHealthBar.classList.toggle("is-low", mazeHealth <= 35);
+  mazeHealthTrack.setAttribute("aria-valuenow", String(mazeHealth));
+}
+
+function damageMazePlayer(amount) {
+  if (!mazeRunning) return;
+  mazeHealth = Math.max(0, mazeHealth - amount);
+  updateMazeHealth();
+  if (mazeHealth === 0) {
+    mazeRunning = false;
+    mazeKeys.clear();
+    mazeInput.x = 0;
+    mazeInput.y = 0;
+    mazeGameOver.classList.remove("hidden");
+    setMazeMessage("Your run is over · Restart to try again");
+  } else {
+    setMazeMessage(`Monster attack · ${mazeHealth}% health remaining`);
+  }
+}
+
+function findMazeMonsterPath(monster) {
+  const startX = Math.floor(monster.x);
+  const startY = Math.floor(monster.y);
+  const goalX = Math.floor(mazePlayer.x);
+  const goalY = Math.floor(mazePlayer.y);
+  if (startX === goalX && startY === goalY) return [];
+
+  const startKey = `${startX},${startY}`;
+  const goalKey = `${goalX},${goalY}`;
+  const queue = [[startX, startY]];
+  const previous = new Map([[startKey, null]]);
+  const directions = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+  let goalFound = false;
+  for (let head = 0; head < queue.length && head < 700; head += 1) {
+    const [x, y] = queue[head];
+    for (const [dx, dy] of directions) {
+      const nextX = x + dx;
+      const nextY = y + dy;
+      const key = `${nextX},${nextY}`;
+      if (previous.has(key) || !mazeCanWalk(nextX + 0.5, nextY + 0.5)) continue;
+      previous.set(key, `${x},${y}`);
+      if (key === goalKey) {
+        goalFound = true;
+        break;
+      }
+      queue.push([nextX, nextY]);
+    }
+    if (goalFound) break;
+  }
+  if (!goalFound) return [];
+
+  const path = [];
+  let key = goalKey;
+  while (key !== startKey) {
+    const [x, y] = key.split(",").map(Number);
+    path.push({ x: x + 0.5, y: y + 0.5 });
+    key = previous.get(key);
+  }
+  return path.reverse();
+}
+
+function updateMazeMonsters(dt) {
+  for (const monster of nearbyMazeMonsters()) {
+    if (monster.health <= 0) continue;
+    const distance = Math.hypot(mazePlayer.x - monster.x, mazePlayer.y - monster.y);
+    monster.attackTimer -= dt;
+    if (distance < 0.7) {
+      if (monster.attackTimer <= 0) {
+        damageMazePlayer(10);
+        monster.attackTimer = 1.1;
+      }
+      continue;
+    }
+    if (distance > 22) continue;
+    monster.pathTimer -= dt;
+    if (monster.pathTimer <= 0) {
+      monster.path = findMazeMonsterPath(monster);
+      monster.pathTimer = 0.5;
+    }
+    const target = monster.path[0];
+    if (!target) continue;
+    const targetDistance = Math.hypot(target.x - monster.x, target.y - monster.y);
+    if (targetDistance < 0.1) {
+      monster.path.shift();
+      continue;
+    }
+    const step = Math.min(targetDistance, 0.72 * dt);
+    const moveX = (target.x - monster.x) / targetDistance * step;
+    const moveY = (target.y - monster.y) / targetDistance * step;
+    if (mazeCanWalk(monster.x + moveX, monster.y)) monster.x += moveX;
+    if (mazeCanWalk(monster.x, monster.y + moveY)) monster.y += moveY;
+  }
+}
+
 function updateMaze(dt) {
+  mazeAttackCooldown = Math.max(0, mazeAttackCooldown - dt);
+  mazeAttackFlash = Math.max(0, mazeAttackFlash - dt);
   const forward = Math.max(-1, Math.min(1,
     -mazeInput.y + Number(mazeKeys.has("w") || mazeKeys.has("arrowup")) -
       Number(mazeKeys.has("s") || mazeKeys.has("arrowdown"))));
@@ -3939,10 +4112,140 @@ function updateMaze(dt) {
   }
 
   ensureMazeChunksAroundPlayer();
+  updateMazeMonsters(dt);
 }
 
 function setMazeMessage(message) {
   if (mazeMessage.textContent !== message) mazeMessage.textContent = message;
+}
+
+function renderMazeShop() {
+  if (!mazeShopItems) return;
+  for (const button of mazeShopItems.querySelectorAll("[data-maze-item]")) {
+    const item = button.dataset.mazeItem;
+    const status = button.querySelector("span:last-child");
+    if (item === "flashlight") {
+      status.textContent = mazeInventory.flashlight
+        ? mazeInventory.flashlightOn ? "On · tap to turn off" : "Owned · tap to turn on"
+        : `${MAZE_ITEM_PRICES.flashlight} Pit Coins`;
+      button.disabled = !mazeInventory.flashlight && state.coins < MAZE_ITEM_PRICES.flashlight;
+    } else if (item === "gun") {
+      status.textContent = mazeInventory.gun
+        ? mazeInventory.weapon === "gun" ? "Equipped" : "Owned · equip"
+        : `${MAZE_ITEM_PRICES.gun} Pit Coins`;
+      button.disabled = !mazeInventory.gun && state.coins < MAZE_ITEM_PRICES.gun;
+    } else if (item === "ammo") {
+      status.textContent = `+5 rounds · ${MAZE_ITEM_PRICES.ammo} coins · ${mazeInventory.ammo} left`;
+      button.disabled = !mazeInventory.gun || state.coins < MAZE_ITEM_PRICES.ammo;
+    } else {
+      status.textContent = mazeInventory.knife
+        ? mazeInventory.weapon === "knife" ? "Equipped" : "Owned · equip"
+        : `${MAZE_ITEM_PRICES.knife} Pit Coins`;
+      button.disabled = !mazeInventory.knife && state.coins < MAZE_ITEM_PRICES.knife;
+    }
+  }
+  mazeAttackButton.textContent = mazeInventory.weapon === "gun"
+    ? `Fire · ${mazeInventory.ammo}`
+    : mazeInventory.weapon === "knife" ? "Knife" : "Attack";
+}
+
+function purchaseMazeItem(item) {
+  if (item === "flashlight" && mazeInventory.flashlight) {
+    mazeInventory.flashlightOn = !mazeInventory.flashlightOn;
+    setMazeMessage(`Flashlight ${mazeInventory.flashlightOn ? "on" : "off"}`);
+  } else if (item === "gun" && mazeInventory.gun) {
+    mazeInventory.weapon = "gun";
+    setMazeMessage("Gun equipped · Aim with the center of the screen");
+  } else if (item === "knife" && mazeInventory.knife) {
+    mazeInventory.weapon = "knife";
+    setMazeMessage("Knife equipped · Get close to attack");
+  } else {
+    const price = MAZE_ITEM_PRICES[item];
+    if (!price || state.coins < price) return;
+    if (item === "flashlight") {
+      mazeInventory.flashlight = true;
+      mazeInventory.flashlightOn = true;
+      setMazeMessage("Flashlight purchased · Light up the maze");
+    } else if (item === "gun") {
+      mazeInventory.gun = true;
+      mazeInventory.weapon = "gun";
+      setMazeMessage("Gun purchased · Buy ammunition to fire");
+    } else if (item === "ammo" && mazeInventory.gun) {
+      mazeInventory.ammo += 5;
+      setMazeMessage("Gun ammunition purchased · 5 rounds added");
+    } else if (item === "knife") {
+      mazeInventory.knife = true;
+      mazeInventory.weapon = "knife";
+      setMazeMessage("Knife purchased · Get close to attack");
+    } else {
+      return;
+    }
+    changePitCoins(-price);
+  }
+  saveMazeInventory();
+  renderMazeShop();
+}
+
+function mazeHasLineOfSight(monster, distance) {
+  const steps = Math.ceil(Math.max(0, distance - 0.25) / 0.12);
+  for (let index = 1; index <= steps; index += 1) {
+    const travel = Math.min(distance - 0.25, index * 0.12);
+    if (!mazeCanWalk(
+      mazePlayer.x + Math.cos(mazePlayer.angle) * travel,
+      mazePlayer.y + Math.sin(mazePlayer.angle) * travel,
+    )) return false;
+  }
+  return Math.hypot(mazePlayer.x - monster.x, mazePlayer.y - monster.y) <= distance + 0.25;
+}
+
+function attackMazeMonster() {
+  if (!mazeRunning) return;
+  const weapon = mazeInventory.weapon;
+  if (!weapon) {
+    setMazeMessage("Visit the shop to buy a knife or gun");
+    return;
+  }
+  if (weapon === "gun" && mazeInventory.ammo <= 0) {
+    setMazeMessage("Out of ammunition · Buy more in the shop");
+    return;
+  }
+  if (mazeAttackCooldown > 0) return;
+  mazeAttackCooldown = weapon === "gun" ? 0.32 : 0.55;
+  if (weapon === "gun") {
+    mazeInventory.ammo -= 1;
+    mazeAttackFlash = 0.1;
+    saveMazeInventory();
+    renderMazeShop();
+  }
+
+  const range = weapon === "gun" ? 16 : 1.55;
+  let targetMonster = null;
+  let targetDistance = range;
+  for (const monster of nearbyMazeMonsters()) {
+    if (monster.health <= 0) continue;
+    const distance = Math.hypot(mazePlayer.x - monster.x, mazePlayer.y - monster.y);
+    if (distance >= targetDistance) continue;
+    const angle = Math.atan2(monster.y - mazePlayer.y, monster.x - mazePlayer.x);
+    const angleDifference = Math.atan2(
+      Math.sin(angle - mazePlayer.angle),
+      Math.cos(angle - mazePlayer.angle),
+    );
+    if (Math.abs(angleDifference) > Math.atan2(0.38, distance)) continue;
+    if (!mazeHasLineOfSight(monster, distance)) continue;
+    targetMonster = monster;
+    targetDistance = distance;
+  }
+
+  if (!targetMonster) {
+    setMazeMessage(weapon === "gun" ? "Shot fired · No monster in your sights" : "Knife missed · Get closer and aim");
+    return;
+  }
+  targetMonster.health -= 1;
+  if (targetMonster.health <= 0) {
+    setMazeMessage("Monster defeated");
+  } else {
+    setMazeMessage("Monster hit · Keep attacking");
+  }
 }
 
 function tapMazeDoor(clientX, clientY) {
@@ -4069,6 +4372,62 @@ function drawMazeCoinSprites(width, height, horizon, depthBuffer, resolution) {
   }
 }
 
+function drawMazeMonsterSprites(width, height, horizon, depthBuffer, resolution) {
+  const dirX = Math.cos(mazePlayer.angle);
+  const dirY = Math.sin(mazePlayer.angle);
+  const planeX = -dirY * 0.72;
+  const planeY = dirX * 0.72;
+  const inverseDeterminant = 1 / (planeX * dirY - dirX * planeY);
+  const visibleMonsters = nearbyMazeMonsters()
+    .filter((monster) => monster.health > 0)
+    .map((monster) => ({ ...monster, distance: Math.hypot(monster.x - mazePlayer.x, monster.y - mazePlayer.y) }))
+    .filter(({ distance }) => distance < 15)
+    .sort((a, b) => b.distance - a.distance);
+
+  for (const monster of visibleMonsters) {
+    const relativeX = monster.x - mazePlayer.x;
+    const relativeY = monster.y - mazePlayer.y;
+    const transformX = inverseDeterminant * (dirY * relativeX - dirX * relativeY);
+    const transformY = inverseDeterminant * (-planeY * relativeX + planeX * relativeY);
+    if (transformY <= 0.08) continue;
+    const screenX = Math.floor((width / 2) * (1 + transformX / transformY));
+    if (screenX < 0 || screenX >= width) continue;
+    const column = Math.min(resolution - 1, Math.max(0, Math.floor(screenX / width * resolution)));
+    if (depthBuffer[column] < transformY) continue;
+
+    const size = Math.min(height * 0.58, height / transformY * 0.62);
+    const centerY = horizon + height / transformY * 0.18;
+    mazeCtx.save();
+    mazeCtx.shadowColor = "#d93127";
+    mazeCtx.shadowBlur = Math.min(20, size * 0.14);
+    mazeCtx.fillStyle = "#342c29";
+    mazeCtx.beginPath();
+    mazeCtx.ellipse(screenX, centerY + size * 0.08, size * 0.27, size * 0.38, 0, 0, Math.PI * 2);
+    mazeCtx.fill();
+    mazeCtx.shadowBlur = 0;
+    mazeCtx.fillStyle = "#473b35";
+    mazeCtx.beginPath();
+    mazeCtx.arc(screenX, centerY - size * 0.2, size * 0.2, 0, Math.PI * 2);
+    mazeCtx.fill();
+    mazeCtx.beginPath();
+    mazeCtx.moveTo(screenX - size * 0.13, centerY - size * 0.31);
+    mazeCtx.lineTo(screenX - size * 0.2, centerY - size * 0.51);
+    mazeCtx.lineTo(screenX - size * 0.02, centerY - size * 0.35);
+    mazeCtx.fill();
+    mazeCtx.beginPath();
+    mazeCtx.moveTo(screenX + size * 0.13, centerY - size * 0.31);
+    mazeCtx.lineTo(screenX + size * 0.2, centerY - size * 0.51);
+    mazeCtx.lineTo(screenX + size * 0.02, centerY - size * 0.35);
+    mazeCtx.fill();
+    mazeCtx.fillStyle = "#f05442";
+    mazeCtx.beginPath();
+    mazeCtx.ellipse(screenX - size * 0.075, centerY - size * 0.2, Math.max(1.5, size * 0.028), Math.max(1.5, size * 0.022), 0, 0, Math.PI * 2);
+    mazeCtx.ellipse(screenX + size * 0.075, centerY - size * 0.2, Math.max(1.5, size * 0.028), Math.max(1.5, size * 0.022), 0, 0, Math.PI * 2);
+    mazeCtx.fill();
+    mazeCtx.restore();
+  }
+}
+
 function drawMaze() {
   const width = mazeCanvas.clientWidth;
   const height = mazeCanvas.clientHeight;
@@ -4162,11 +4521,16 @@ function drawMaze() {
   }
 
   drawMazeCoinSprites(width, height, horizon, depthBuffer, resolution);
+  drawMazeMonsterSprites(width, height, horizon, depthBuffer, resolution);
 
   const lightX = width * (0.5 - Math.sin(mazePlayer.angle) * 0.05);
-  const light = mazeCtx.createRadialGradient(lightX, height * 0.55, height * 0.02, lightX, height * 0.55, width * 0.66);
-  light.addColorStop(0, "rgba(211, 165, 91, 0.11)");
-  light.addColorStop(0.42, "rgba(127, 105, 71, 0.045)");
+  const flashlightOn = mazeInventory.flashlightOn;
+  const light = mazeCtx.createRadialGradient(
+    lightX, height * 0.55, height * 0.02,
+    lightX, height * 0.55, width * (flashlightOn ? 0.48 : 0.66),
+  );
+  light.addColorStop(0, flashlightOn ? "rgba(244, 211, 145, 0.24)" : "rgba(211, 165, 91, 0.11)");
+  light.addColorStop(0.42, flashlightOn ? "rgba(190, 160, 108, 0.09)" : "rgba(127, 105, 71, 0.045)");
   light.addColorStop(1, "rgba(0, 0, 0, 0.64)");
   mazeCtx.fillStyle = light;
   mazeCtx.fillRect(0, 0, width, height);
@@ -4175,6 +4539,11 @@ function drawMaze() {
   vignette.addColorStop(1, "rgba(0, 0, 0, 0.68)");
   mazeCtx.fillStyle = vignette;
   mazeCtx.fillRect(0, 0, width, height);
+
+  if (mazeAttackFlash > 0) {
+    mazeCtx.fillStyle = `rgba(255, 202, 132, ${mazeAttackFlash * 1.8})`;
+    mazeCtx.fillRect(width * 0.44, height * 0.63, width * 0.12, height * 0.2);
+  }
 }
 
 function mazeLoop(time) {
@@ -4184,6 +4553,25 @@ function mazeLoop(time) {
   updateMaze(dt);
   drawMaze();
   if (mazeRunning) mazeAnimationId = requestAnimationFrame(mazeLoop);
+}
+
+function openMazeShop() {
+  if (!mazeRunning) return;
+  mazeShopWasRunning = true;
+  mazeRunning = false;
+  cancelAnimationFrame(mazeAnimationId);
+  renderMazeShop();
+  mazeShop.classList.remove("hidden");
+}
+
+function closeMazeShop() {
+  mazeShop.classList.add("hidden");
+  if (mazeShopWasRunning && mazeHealth > 0) {
+    mazeRunning = true;
+    mazeLastTime = performance.now();
+    mazeAnimationId = requestAnimationFrame(mazeLoop);
+  }
+  mazeShopWasRunning = false;
 }
 
 function resetMazeJoystick() {
@@ -4261,7 +4649,25 @@ for (const eventName of ["pointercancel", "lostpointercapture"]) {
 window.addEventListener("keydown", (event) => {
   if (!mazeRunning) return;
   const key = event.key.toLowerCase();
-  if (["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright"].includes(key)) {
+  if (key === " " || key === "spacebar") {
+    event.preventDefault();
+    attackMazeMonster();
+  } else if (key === "f" && mazeInventory.flashlight) {
+    mazeInventory.flashlightOn = !mazeInventory.flashlightOn;
+    saveMazeInventory();
+    setMazeMessage(`Flashlight ${mazeInventory.flashlightOn ? "on" : "off"}`);
+    renderMazeShop();
+  } else if (key === "1" && mazeInventory.knife) {
+    mazeInventory.weapon = "knife";
+    saveMazeInventory();
+    setMazeMessage("Knife equipped");
+    renderMazeShop();
+  } else if (key === "2" && mazeInventory.gun) {
+    mazeInventory.weapon = "gun";
+    saveMazeInventory();
+    setMazeMessage("Gun equipped");
+    renderMazeShop();
+  } else if (["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright"].includes(key)) {
     event.preventDefault();
     mazeKeys.add(key);
   }
@@ -4274,6 +4680,14 @@ window.addEventListener("blur", () => {
   resetMazeJoystick();
 });
 
+document.getElementById("mazeShopButton").addEventListener("click", openMazeShop);
+document.getElementById("mazeShopClose").addEventListener("click", closeMazeShop);
+mazeShopItems.addEventListener("click", (event) => {
+  const button = event.target.closest("[data-maze-item]");
+  if (button && !button.disabled) purchaseMazeItem(button.dataset.mazeItem);
+});
+mazeAttackButton.addEventListener("click", attackMazeMonster);
+document.getElementById("mazeRestartButton").addEventListener("click", startMaze);
 document.getElementById("mazeCard").addEventListener("click", startMaze);
 document.getElementById("mazeHomeButton").addEventListener("click", () => {
   stopMaze();

@@ -481,17 +481,55 @@
             <span>Maze of</span>
             <strong>DOOM</strong>
           </div>
-          <div class="maze-coins" aria-live="polite">
-            <span>Coins</span>
-            <strong><span aria-hidden="true">●</span> <span id="mazeCoinCount">0</span></strong>
+          <div class="maze-wallet">
+            <div class="maze-coins" aria-live="polite">
+              <span>Coins</span>
+              <strong><span aria-hidden="true">●</span> <span id="mazeCoinCount">0</span></strong>
+            </div>
+            <button id="mazeShopButton" class="maze-shop-toggle" type="button">Shop</button>
           </div>
         </header>
+        <div class="maze-health-hud">
+          <div class="maze-health-label"><span>Health</span><strong id="mazeHealthValue">100%</strong></div>
+          <div class="maze-health-track" role="progressbar" aria-label="Player health" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
+            <span id="mazeHealthBar" class="maze-health-fill"></span>
+          </div>
+        </div>
         <p id="mazeMessage" class="maze-message" aria-live="polite">Endless maze · Tap a door to open it</p>
+        <span class="maze-crosshair" aria-hidden="true"></span>
         <div id="mazeJoystick" class="maze-joystick" role="application" aria-label="Movement joystick">
           <div id="mazeJoystickKnob" class="maze-joystick-knob"></div>
           <span class="maze-joystick-label">MOVE</span>
         </div>
-        <p class="maze-hint">Drag to look around</p>
+        <button id="mazeAttackButton" class="maze-attack-button" type="button">Attack</button>
+        <p class="maze-hint">Drag to look · Attack with Space</p>
+        <section id="mazeShop" class="maze-shop hidden" aria-label="Maze of Doom supply shop">
+          <div class="maze-shop-panel">
+            <header class="maze-shop-header">
+              <div>
+                <p class="eyebrow">Maze of Doom</p>
+                <h2>Supply shop</h2>
+              </div>
+              <button id="mazeShopClose" type="button" aria-label="Close shop">×</button>
+            </header>
+            <p class="maze-shop-balance">Pit Coins <strong id="mazeShopBalance">0</strong></p>
+            <div id="mazeShopItems" class="maze-shop-items">
+              <button type="button" data-maze-item="flashlight"><span>Flashlight</span><span></span></button>
+              <button type="button" data-maze-item="gun"><span>Gun</span><span></span></button>
+              <button type="button" data-maze-item="ammo"><span>Gun ammunition</span><span></span></button>
+              <button type="button" data-maze-item="knife"><span>Knife</span><span></span></button>
+            </div>
+            <p class="maze-shop-note">Weapons are equipped when purchased. Tap a weapon again to switch.</p>
+          </div>
+        </section>
+        <section id="mazeGameOver" class="maze-game-over hidden" aria-label="Game over">
+          <p class="eyebrow">You were caught</p>
+          <h2>Game over</h2>
+          <button id="mazeRestartButton" type="button" class="start-button">
+            <span>Try again</span>
+            <b aria-hidden="true">↻</b>
+          </button>
+        </section>
       </section>
     </main>
 
