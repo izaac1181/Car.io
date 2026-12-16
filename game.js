@@ -2944,15 +2944,52 @@ const slicksSpeedEl = document.getElementById("slicksSpeed");
 const slicksResults = document.getElementById("slicksResults");
 const slicksResultTitle = document.getElementById("slicksResultTitle");
 const slicksResultTime = document.getElementById("slicksResultTime");
+const slicksTrackSelect = document.getElementById("slicksTrackSelect");
+const slicksTrackDescription = document.getElementById("slicksTrackDescription");
 const SLICKS_LAPS = 3;
-const SLICKS_TAU = Math.PI * 2;
 const slicksControls = { left: false, right: false, gas: false, brake: false };
-const slicksOilPatches = [
-  { angle: 0.85, lane: 0.72, lap: -1 },
-  { angle: 2.45, lane: 0.87, lap: -1 },
-  { angle: 4.8, lane: 0.68, lap: -1 },
+const slicksTracks = [
+  {
+    name: "Sunset Oval",
+    description: "A fast, wide oval with long sweeping turns.",
+    shape: "oval",
+    grass: "#185337",
+    road: "#40404e",
+    edge: "#f4c84e",
+    line: "#ff5ab3",
+  },
+  {
+    name: "Neon Switchback",
+    description: "A winding course with quick direction changes.",
+    shape: "switchback",
+    grass: "#164942",
+    road: "#3d4658",
+    edge: "#64d9d2",
+    line: "#f276d2",
+  },
+  {
+    name: "Canyon Loop",
+    description: "A tighter, uneven circuit through the desert.",
+    shape: "canyon",
+    grass: "#55402d",
+    road: "#49414a",
+    edge: "#e8b550",
+    line: "#ff805a",
+  },
 ];
-let slicksPlayer = { progress: 0, lane: 0.8, speed: 0.65, spin: 0, collision: 0 };
+let slicksTrackIndex = Math.max(
+  0,
+  Math.min(slicksTracks.length - 1, Number(localStorage.getItem("slicks80TrackIndex")) || 0),
+);
+let slicksTrackSamples = [];
+let slicksTrackLength = 0;
+let slicksTrackWidth = 0;
+let slicksWorldSize = { width: 0, height: 0 };
+let slicksOilPatches = [];
+let slicksPlayer = {
+  x: 0, y: 0, vx: 0, vy: 0, angle: 0, progress: 0, laps: 0,
+  lastDistance: 0, spin: 0, collision: 0,
+};
 let slicksRivals = [];
 let slicksRunning = false;
 let slicksAnimationId = 0;
@@ -2968,16 +3005,134 @@ function slicksDimensions() {
     height,
     centerX: width / 2,
     centerY: height / 2,
-    radiusX: width * 0.46,
-    radiusY: height * 0.46,
+    radiusX: width * 0.34,
+    radiusY: height * 0.36,
   };
 }
 
-function slicksPoint(angle, lane, dimensions = slicksDimensions()) {
+function slicksTrackPointAtAngle(angle, dimensions = slicksDimensions()) {
+  const track = slicksTracks[slicksTrackIndex];
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
+  let x = cos;
+  let y = sin;
+  if (track.shape === "switchback") {
+    x = cos + Math.sin(angle * 2) * 0.12;
+    y = sin * 0.94 + Math.sin(angle * 3) * 0.045;
+  } else if (track.shape === "canyon") {
+    const bend = 0.78 + Math.cos(angle * 2) * 0.22;
+    x = cos * bend;
+    y = sin * (0.78 + Math.cos(angle * 2 + 0.6) * 0.22);
+  }
   return {
-    x: dimensions.centerX + dimensions.radiusX * lane * Math.cos(angle),
-    y: dimensions.centerY + dimensions.radiusY * lane * Math.sin(angle),
+    x: dimensions.centerX + dimensions.radiusX * x,
+    y: dimensions.centerY + dimensions.radiusY * y,
   };
+}
+
+function buildSlicksTrack() {
+  const dimensions = slicksDimensions();
+  const sampleCount = 320;
+  slicksTrackSamples = [];
+  slicksTrackLength = 0;
+  slicksTrackWidth = Math.min(dimensions.width, dimensions.height) * 0.105;
+  for (let index = 0; index < sampleCount; index++) {
+    const point = slicksTrackPointAtAngle(index / sampleCount * Math.PI * 2, dimensions);
+    if (index > 0) {
+      const previous = slicksTrackSamples[index - 1];
+      slicksTrackLength += Math.hypot(point.x - previous.x, point.y - previous.y);
+    }
+    slicksTrackSamples.push({ ...point, distance: slicksTrackLength });
+  }
+  const closing = slicksTrackSamples[0];
+  const last = slicksTrackSamples[sampleCount - 1];
+  slicksTrackLength += Math.hypot(closing.x - last.x, closing.y - last.y);
+  for (let index = 0; index < sampleCount; index++) {
+    const previous = slicksTrackSamples[(index - 1 + sampleCount) % sampleCount];
+    const next = slicksTrackSamples[(index + 1) % sampleCount];
+    const magnitude = Math.hypot(next.x - previous.x, next.y - previous.y) || 1;
+    const tangentX = (next.x - previous.x) / magnitude;
+    const tangentY = (next.y - previous.y) / magnitude;
+    slicksTrackSamples[index].tangentX = tangentX;
+    slicksTrackSamples[index].tangentY = tangentY;
+    slicksTrackSamples[index].normalX = -tangentY;
+    slicksTrackSamples[index].normalY = tangentX;
+  }
+  slicksOilPatches = [
+    { fraction: 0.16, offset: -0.2, lap: -1 },
+    { fraction: 0.48, offset: 0.2, lap: -1 },
+    { fraction: 0.76, offset: -0.22, lap: -1 },
+  ].map((patch) => ({
+    ...patch,
+    distance: slicksTrackLength * patch.fraction,
+    lateral: slicksTrackWidth * patch.offset,
+  }));
+}
+
+function slicksTrackPointAtDistance(distance, lateral = 0) {
+  if (!slicksTrackSamples.length) return { x: 0, y: 0, tangentX: 1, tangentY: 0 };
+  const wrappedDistance = ((distance % slicksTrackLength) + slicksTrackLength) % slicksTrackLength;
+  let low = 0;
+  let high = slicksTrackSamples.length - 1;
+  while (low < high) {
+    const middle = Math.floor((low + high + 1) / 2);
+    if (slicksTrackSamples[middle].distance <= wrappedDistance) low = middle;
+    else high = middle - 1;
+  }
+  const current = slicksTrackSamples[low];
+  const next = slicksTrackSamples[(low + 1) % slicksTrackSamples.length];
+  const nextDistance = low === slicksTrackSamples.length - 1
+    ? slicksTrackLength
+    : next.distance;
+  const segmentLength = nextDistance - current.distance || 1;
+  const amount = (wrappedDistance - current.distance) / segmentLength;
+  const x = current.x + (next.x - current.x) * amount;
+  const y = current.y + (next.y - current.y) * amount;
+  const segmentMagnitude = Math.hypot(next.x - current.x, next.y - current.y) || 1;
+  const tangentX = (next.x - current.x) / segmentMagnitude;
+  const tangentY = (next.y - current.y) / segmentMagnitude;
+  const normalX = -tangentY;
+  const normalY = tangentX;
+  return {
+    x: x + normalX * lateral,
+    y: y + normalY * lateral,
+    tangentX,
+    tangentY,
+    distance: wrappedDistance,
+  };
+}
+
+function projectSlicksPoint(x, y) {
+  let bestDistanceSquared = Infinity;
+  let closest = null;
+  for (let index = 0; index < slicksTrackSamples.length; index++) {
+    const start = slicksTrackSamples[index];
+    const end = slicksTrackSamples[(index + 1) % slicksTrackSamples.length];
+    const dx = end.x - start.x;
+    const dy = end.y - start.y;
+    const segmentLengthSquared = dx * dx + dy * dy;
+    const amount = Math.max(0, Math.min(1,
+      ((x - start.x) * dx + (y - start.y) * dy) / segmentLengthSquared,
+    ));
+    const pointX = start.x + dx * amount;
+    const pointY = start.y + dy * amount;
+    const offsetX = x - pointX;
+    const offsetY = y - pointY;
+    const distanceSquared = offsetX * offsetX + offsetY * offsetY;
+    if (distanceSquared >= bestDistanceSquared) continue;
+
+    const segmentLength = Math.sqrt(segmentLengthSquared);
+    const tangentX = dx / segmentLength;
+    const tangentY = dy / segmentLength;
+    closest = {
+      distance: start.distance + segmentLength * amount,
+      lateral: offsetX * -tangentY + offsetY * tangentX,
+      tangentX,
+      tangentY,
+    };
+    bestDistanceSquared = distanceSquared;
+  }
+  return closest;
 }
 
 function resizeSlicks() {
@@ -2986,23 +3141,92 @@ function resizeSlicks() {
   slicksCanvas.width = Math.round(rect.width * dpr);
   slicksCanvas.height = Math.round(rect.height * dpr);
   slicksCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const oldWidth = slicksWorldSize.width;
+  const oldHeight = slicksWorldSize.height;
+  const oldLength = slicksTrackLength;
+  buildSlicksTrack();
+  if (oldWidth && oldHeight && slicksRunning && oldLength) {
+    const scaleX = rect.width / oldWidth;
+    const scaleY = rect.height / oldHeight;
+    const scale = slicksTrackLength / oldLength;
+    slicksPlayer.x *= scaleX;
+    slicksPlayer.y *= scaleY;
+    slicksPlayer.vx *= scaleX;
+    slicksPlayer.vy *= scaleY;
+    slicksPlayer.progress *= scale;
+    slicksPlayer.lastDistance *= scale;
+    for (const rival of slicksRivals) {
+      rival.progress *= scale;
+      rival.speed *= scale;
+      rival.offset *= slicksTrackWidth / (Math.min(oldWidth, oldHeight) * 0.105);
+    }
+  } else if (!slicksRunning) {
+    const start = slicksTrackPointAtDistance(0);
+    slicksPlayer.x = start.x;
+    slicksPlayer.y = start.y;
+    slicksPlayer.angle = Math.atan2(start.tangentY, start.tangentX);
+  }
+  slicksWorldSize = { width: rect.width, height: rect.height };
   drawSlicks();
 }
 
 function updateSlicksHud() {
-  slicksLapEl.textContent = `${Math.min(SLICKS_LAPS, Math.floor(slicksPlayer.progress / SLICKS_TAU) + 1)} / ${SLICKS_LAPS}`;
+  slicksLapEl.textContent = `${Math.min(SLICKS_LAPS, slicksPlayer.laps + 1)} / ${SLICKS_LAPS}`;
   const place = 1 + slicksRivals.filter((rival) => rival.progress > slicksPlayer.progress).length;
   slicksPlaceEl.textContent = `${place} / 4`;
-  slicksSpeedEl.textContent = String(Math.round(slicksPlayer.speed * 95));
+  slicksSpeedEl.textContent = String(Math.round(Math.hypot(slicksPlayer.vx, slicksPlayer.vy) * 0.62));
+}
+
+function openSlicksTrackSelect() {
+  cancelAnimationFrame(slicksAnimationId);
+  slicksRunning = false;
+  slicksRivals = [];
+  slicksResults.classList.add("hidden");
+  slicksTrackSelect.classList.remove("hidden");
+  slicksScreen.classList.remove("hidden");
+  homeScreen.classList.add("hidden");
+  void slicksCanvas.offsetHeight;
+  resizeSlicks();
+  renderSlicksTrackChoices();
+}
+
+function renderSlicksTrackChoices() {
+  const choices = document.querySelectorAll(".slicks-track-choices button");
+  choices.forEach((button) => {
+    button.classList.toggle("selected", Number(button.dataset.trackIndex) === slicksTrackIndex);
+    button.setAttribute("aria-pressed", String(Number(button.dataset.trackIndex) === slicksTrackIndex));
+  });
+  slicksTrackDescription.textContent = slicksTracks[slicksTrackIndex].description;
+}
+
+function selectSlicksTrack(index) {
+  slicksTrackIndex = Math.max(0, Math.min(index, slicksTracks.length - 1));
+  localStorage.setItem("slicks80TrackIndex", String(slicksTrackIndex));
+  renderSlicksTrackChoices();
+  resizeSlicks();
 }
 
 function startSlicks() {
   cancelAnimationFrame(slicksAnimationId);
-  slicksPlayer = { progress: 0, lane: 0.8, speed: 0.65, spin: 0, collision: 0 };
+  buildSlicksTrack();
+  const start = slicksTrackPointAtDistance(0);
+  slicksPlayer = {
+    x: start.x,
+    y: start.y,
+    vx: 0,
+    vy: 0,
+    angle: Math.atan2(start.tangentY, start.tangentX),
+    progress: 0,
+    laps: 0,
+    lastDistance: 0,
+    spin: 0,
+    collision: 0,
+  };
+  const maxSpeed = Math.min(slicksCanvas.clientWidth, slicksCanvas.clientHeight) * 0.66;
   slicksRivals = [
-    { name: "Violet", progress: 1.25, speed: 1.02, lane: 0.68, color: "#b16cff" },
-    { name: "Cyan", progress: 3.2, speed: 1.12, lane: 0.82, color: "#56e0d1" },
-    { name: "Gold", progress: 5.15, speed: 1.18, lane: 0.94, color: "#ffcc54" },
+    { name: "Violet", progress: slicksTrackLength * 0.12, speed: maxSpeed * 0.58, offset: -slicksTrackWidth * 0.22, color: "#b16cff" },
+    { name: "Cyan", progress: slicksTrackLength * 0.4, speed: maxSpeed * 0.64, offset: 0, color: "#56e0d1" },
+    { name: "Gold", progress: slicksTrackLength * 0.68, speed: maxSpeed * 0.7, offset: slicksTrackWidth * 0.22, color: "#ffcc54" },
   ];
   for (const patch of slicksOilPatches) patch.lap = -1;
   Object.keys(slicksControls).forEach((control) => { slicksControls[control] = false; });
@@ -3010,10 +3234,10 @@ function startSlicks() {
   slicksElapsed = 0;
   slicksRunning = true;
   slicksResults.classList.add("hidden");
+  slicksTrackSelect.classList.add("hidden");
   slicksScreen.classList.remove("hidden");
   homeScreen.classList.add("hidden");
-  void slicksCanvas.offsetHeight;
-  resizeSlicks();
+  slicksWorldSize = { width: slicksCanvas.clientWidth, height: slicksCanvas.clientHeight };
   updateSlicksHud();
   slicksLastTime = performance.now();
   slicksAnimationId = requestAnimationFrame(slicksLoop);
@@ -3046,46 +3270,87 @@ function formatSlicksTime(seconds) {
 function updateSlicks(dt) {
   slicksElapsed += dt;
   const steering = Number(slicksControls.right) - Number(slicksControls.left);
-  slicksPlayer.lane += steering * dt * 0.32;
-  slicksPlayer.lane = Math.max(0.5, Math.min(1.08, slicksPlayer.lane));
-  const onTrack = slicksPlayer.lane >= 0.58 && slicksPlayer.lane <= 1;
-  if (slicksControls.gas) slicksPlayer.speed += 0.82 * dt;
-  if (slicksControls.brake) slicksPlayer.speed -= 1.45 * dt;
-  slicksPlayer.speed -= (onTrack ? 0.16 : 1.1) * dt;
-  slicksPlayer.speed = Math.max(0.28, Math.min(1.58, slicksPlayer.speed));
-
   slicksPlayer.spin = Math.max(0, slicksPlayer.spin - dt);
   slicksPlayer.collision = Math.max(0, slicksPlayer.collision - dt);
+  const speed = Math.hypot(slicksPlayer.vx, slicksPlayer.vy);
+  const turnRate = 0.65 + Math.min(1, speed / 150) * 2.05;
+  slicksPlayer.angle += steering * turnRate * dt;
   if (slicksPlayer.spin > 0) {
-    slicksPlayer.lane += Math.sin(slicksElapsed * 28) * dt * 0.16;
-    slicksPlayer.speed = Math.max(0.3, slicksPlayer.speed - 0.42 * dt);
+    slicksPlayer.angle += Math.sin(slicksElapsed * 32) * dt * 1.1;
   }
-  if (slicksPlayer.lane <= 0.6 || slicksPlayer.lane >= 0.98) {
-    slicksPlayer.speed = Math.max(0.3, slicksPlayer.speed - 0.65 * dt);
+
+  const beforeMove = projectSlicksPoint(slicksPlayer.x, slicksPlayer.y);
+  const offTrack = Math.abs(beforeMove.lateral) > slicksTrackWidth * 0.5;
+  if (slicksControls.gas) {
+    const acceleration = Math.min(slicksCanvas.clientWidth, slicksCanvas.clientHeight) *
+      (offTrack ? 0.35 : 0.82);
+    slicksPlayer.vx += Math.cos(slicksPlayer.angle) * acceleration * dt;
+    slicksPlayer.vy += Math.sin(slicksPlayer.angle) * acceleration * dt;
   }
-  slicksPlayer.progress += slicksPlayer.speed * dt;
+  const drag = Math.exp(-(offTrack ? 2.1 : 0.28) * dt);
+  slicksPlayer.vx *= drag;
+  slicksPlayer.vy *= drag;
+  if (slicksControls.brake) {
+    slicksPlayer.vx *= Math.exp(-2.4 * dt);
+    slicksPlayer.vy *= Math.exp(-2.4 * dt);
+  }
+  const maxSpeed = Math.min(slicksCanvas.clientWidth, slicksCanvas.clientHeight) * 0.66;
+  const updatedSpeed = Math.hypot(slicksPlayer.vx, slicksPlayer.vy);
+  if (updatedSpeed > maxSpeed) {
+    const scale = maxSpeed / updatedSpeed;
+    slicksPlayer.vx *= scale;
+    slicksPlayer.vy *= scale;
+  }
+  slicksPlayer.x += slicksPlayer.vx * dt;
+  slicksPlayer.y += slicksPlayer.vy * dt;
+
+  const previousDistance = slicksPlayer.lastDistance;
+  const projection = projectSlicksPoint(slicksPlayer.x, slicksPlayer.y);
+  let distanceDelta = projection.distance - previousDistance;
+  if (distanceDelta > slicksTrackLength / 2) distanceDelta -= slicksTrackLength;
+  if (distanceDelta < -slicksTrackLength / 2) distanceDelta += slicksTrackLength;
+  if (
+    distanceDelta > 0 &&
+    slicksPlayer.progress > slicksTrackLength * 0.8 &&
+    previousDistance > slicksTrackLength * 0.85 &&
+    projection.distance < slicksTrackLength * 0.15
+  ) {
+    slicksPlayer.laps += 1;
+  } else if (
+    distanceDelta < 0 &&
+    slicksPlayer.laps > 0 &&
+    previousDistance < slicksTrackLength * 0.15 &&
+    projection.distance > slicksTrackLength * 0.85
+  ) {
+    slicksPlayer.laps -= 1;
+  }
+  slicksPlayer.progress = Math.max(0, slicksPlayer.progress + distanceDelta);
+  slicksPlayer.lastDistance = projection.distance;
 
   for (const rival of slicksRivals) rival.progress += rival.speed * dt;
 
-  const lap = Math.floor(slicksPlayer.progress / SLICKS_TAU);
-  const angle = slicksPlayer.progress % SLICKS_TAU;
   for (const patch of slicksOilPatches) {
-    const angleDifference = Math.atan2(Math.sin(angle - patch.angle), Math.cos(angle - patch.angle));
-    if (patch.lap !== lap && Math.abs(angleDifference) < 0.055 &&
-      Math.abs(slicksPlayer.lane - patch.lane) < 0.09) {
-      patch.lap = lap;
-      slicksPlayer.spin = 0.75;
-      slicksPlayer.speed = Math.max(0.35, slicksPlayer.speed * 0.55);
+    const distanceDifference = Math.abs(projection.distance - patch.distance);
+    const wrappedDifference = Math.min(distanceDifference, slicksTrackLength - distanceDifference);
+    if (
+      patch.lap !== slicksPlayer.laps &&
+      wrappedDifference < slicksTrackLength * 0.012 &&
+      Math.abs(projection.lateral - patch.lateral) < slicksTrackWidth * 0.24
+    ) {
+      patch.lap = slicksPlayer.laps;
+      slicksPlayer.spin = 0.7;
+      slicksPlayer.vx *= 0.55;
+      slicksPlayer.vy *= 0.55;
       break;
     }
   }
 
   if (slicksPlayer.collision === 0) {
     for (const rival of slicksRivals) {
-      const rivalAngle = rival.progress % SLICKS_TAU;
-      const difference = Math.atan2(Math.sin(angle - rivalAngle), Math.cos(angle - rivalAngle));
-      if (Math.abs(difference) < 0.075 && Math.abs(slicksPlayer.lane - rival.lane) < 0.075) {
-        slicksPlayer.speed = Math.max(0.3, slicksPlayer.speed * 0.68);
+      const rivalPoint = slicksTrackPointAtDistance(rival.progress, rival.offset);
+      if (Math.hypot(slicksPlayer.x - rivalPoint.x, slicksPlayer.y - rivalPoint.y) < slicksTrackWidth * 0.5) {
+        slicksPlayer.vx *= 0.58;
+        slicksPlayer.vy *= 0.58;
         slicksPlayer.collision = 0.8;
         break;
       }
@@ -3093,27 +3358,22 @@ function updateSlicks(dt) {
   }
 
   updateSlicksHud();
-  const finishLine = SLICKS_LAPS * SLICKS_TAU;
-  if (slicksPlayer.progress >= finishLine) {
+  const finishLine = SLICKS_LAPS * slicksTrackLength;
+  if (slicksPlayer.laps >= SLICKS_LAPS) {
     finishSlicksRace(slicksRivals.every((rival) => rival.progress < finishLine));
   } else if (slicksRivals.some((rival) => rival.progress >= finishLine)) {
     finishSlicksRace(false);
   }
 }
 
-function drawSlicksCar(progress, lane, color, player = false, dimensions = slicksDimensions()) {
-  const angle = progress % SLICKS_TAU;
-  const point = slicksPoint(angle, lane, dimensions);
-  const tangent = Math.atan2(
-    dimensions.radiusY * Math.cos(angle),
-    -dimensions.radiusX * Math.sin(angle),
-  );
+function drawSlicksCar(x, y, angle, color, player = false) {
+  const dimensions = slicksDimensions();
   const carWidth = Math.max(12, dimensions.width * 0.05);
   const carLength = carWidth * 1.55;
 
   slicksCtx.save();
-  slicksCtx.translate(point.x, point.y);
-  slicksCtx.rotate(tangent + Math.PI / 2);
+  slicksCtx.translate(x, y);
+  slicksCtx.rotate(angle + Math.PI / 2);
   slicksCtx.shadowColor = color;
   slicksCtx.shadowBlur = player ? 12 : 5;
   slicksCtx.fillStyle = "#14131a";
@@ -3133,87 +3393,111 @@ function drawSlicksCar(progress, lane, color, player = false, dimensions = slick
 
 function drawSlicks() {
   const dimensions = slicksDimensions();
-  const { width, height, centerX, centerY, radiusX, radiusY } = dimensions;
+  const { width, height, centerX, centerY } = dimensions;
   if (!width || !height) return;
 
-  slicksCtx.fillStyle = "#185337";
+  const track = slicksTracks[slicksTrackIndex];
+  const halfWidth = slicksTrackWidth / 2;
+  slicksCtx.fillStyle = track.grass;
   slicksCtx.fillRect(0, 0, width, height);
   slicksCtx.fillStyle = "rgba(130,226,122,0.08)";
   for (let y = 0; y < height; y += 24) {
     slicksCtx.fillRect(0, y, width, 11);
   }
 
-  slicksCtx.fillStyle = "#f4c84e";
   slicksCtx.beginPath();
-  slicksCtx.ellipse(centerX, centerY, radiusX, radiusY, 0, 0, SLICKS_TAU);
+  for (const [index, point] of slicksTrackSamples.entries()) {
+    const x = point.x + point.normalX * halfWidth;
+    const y = point.y + point.normalY * halfWidth;
+    if (index === 0) slicksCtx.moveTo(x, y);
+    else slicksCtx.lineTo(x, y);
+  }
+  for (let index = slicksTrackSamples.length - 1; index >= 0; index--) {
+    const point = slicksTrackSamples[index];
+    slicksCtx.lineTo(point.x - point.normalX * halfWidth, point.y - point.normalY * halfWidth);
+  }
+  slicksCtx.closePath();
+  slicksCtx.fillStyle = track.edge;
   slicksCtx.fill();
-  slicksCtx.fillStyle = "#40404e";
   slicksCtx.beginPath();
-  slicksCtx.ellipse(centerX, centerY, radiusX * 0.985, radiusY * 0.985, 0, 0, SLICKS_TAU);
+  for (const [index, point] of slicksTrackSamples.entries()) {
+    const x = point.x + point.normalX * (halfWidth - 3);
+    const y = point.y + point.normalY * (halfWidth - 3);
+    if (index === 0) slicksCtx.moveTo(x, y);
+    else slicksCtx.lineTo(x, y);
+  }
+  for (let index = slicksTrackSamples.length - 1; index >= 0; index--) {
+    const point = slicksTrackSamples[index];
+    slicksCtx.lineTo(point.x - point.normalX * (halfWidth - 3), point.y - point.normalY * (halfWidth - 3));
+  }
+  slicksCtx.closePath();
+  slicksCtx.fillStyle = track.road;
   slicksCtx.fill();
-  slicksCtx.fillStyle = "#236343";
-  slicksCtx.beginPath();
-  slicksCtx.ellipse(centerX, centerY, radiusX * 0.58, radiusY * 0.58, 0, 0, SLICKS_TAU);
-  slicksCtx.fill();
-  slicksCtx.strokeStyle = "rgba(255,255,255,0.46)";
+
+  slicksCtx.strokeStyle = "rgba(255,255,255,0.42)";
   slicksCtx.lineWidth = 2;
-  slicksCtx.setLineDash([6, 8]);
+  for (const offset of [-halfWidth + 3, halfWidth - 3]) {
+    slicksCtx.beginPath();
+    for (const [index, point] of slicksTrackSamples.entries()) {
+      const x = point.x + point.normalX * offset;
+      const y = point.y + point.normalY * offset;
+      if (index === 0) slicksCtx.moveTo(x, y);
+      else slicksCtx.lineTo(x, y);
+    }
+    slicksCtx.closePath();
+    slicksCtx.stroke();
+  }
+
   slicksCtx.beginPath();
-  slicksCtx.ellipse(centerX, centerY, radiusX * 0.79, radiusY * 0.79, 0, 0, SLICKS_TAU);
+  for (const [index, point] of slicksTrackSamples.entries()) {
+    if (index === 0) slicksCtx.moveTo(point.x, point.y);
+    else slicksCtx.lineTo(point.x, point.y);
+  }
+  slicksCtx.closePath();
+  slicksCtx.strokeStyle = "rgba(255,255,255,0.46)";
+  slicksCtx.lineWidth = 1.5;
+  slicksCtx.setLineDash([7, 9]);
   slicksCtx.stroke();
   slicksCtx.setLineDash([]);
 
-  slicksCtx.strokeStyle = "#ff5ab3";
-  slicksCtx.lineWidth = 3;
-  slicksCtx.beginPath();
-  slicksCtx.ellipse(centerX, centerY, radiusX * 0.58, radiusY * 0.58, 0, 0, SLICKS_TAU);
-  slicksCtx.stroke();
-
-  for (let index = 0; index < 10; index++) {
-    const angle = index * SLICKS_TAU / 10;
-    const tree = slicksPoint(angle, 1.08, dimensions);
-    slicksCtx.fillStyle = "#143b32";
-    slicksCtx.beginPath();
-    slicksCtx.arc(tree.x + 2, tree.y + 3, 7, 0, SLICKS_TAU);
-    slicksCtx.fill();
-    slicksCtx.fillStyle = index % 2 ? "#4cbb72" : "#7bd478";
-    slicksCtx.beginPath();
-    slicksCtx.arc(tree.x, tree.y, 6, 0, SLICKS_TAU);
-    slicksCtx.fill();
-  }
-
   for (const patch of slicksOilPatches) {
-    const point = slicksPoint(patch.angle, patch.lane, dimensions);
-    const oilRadius = Math.max(7, width * 0.023);
+    const point = slicksTrackPointAtDistance(patch.distance, patch.lateral);
+    const oilRadius = Math.max(7, width * 0.022);
+    slicksCtx.save();
+    slicksCtx.translate(point.x, point.y);
+    slicksCtx.rotate(Math.atan2(point.tangentY, point.tangentX));
     slicksCtx.fillStyle = "#171822";
     slicksCtx.beginPath();
-    slicksCtx.ellipse(point.x, point.y, oilRadius * 1.4, oilRadius, 0.4, 0, SLICKS_TAU);
+    slicksCtx.ellipse(0, 0, oilRadius * 1.4, oilRadius, 0.4, 0, Math.PI * 2);
     slicksCtx.fill();
     slicksCtx.strokeStyle = "rgba(184,115,255,0.6)";
     slicksCtx.lineWidth = 1;
     slicksCtx.beginPath();
-    slicksCtx.ellipse(point.x, point.y, oilRadius * 0.65, oilRadius * 0.45, -0.5, 0, SLICKS_TAU);
+    slicksCtx.ellipse(0, 0, oilRadius * 0.65, oilRadius * 0.45, -0.5, 0, Math.PI * 2);
     slicksCtx.stroke();
+    slicksCtx.restore();
   }
 
-  const startInner = slicksPoint(0, 0.58, dimensions);
-  const startOuter = slicksPoint(0, 0.985, dimensions);
-  const left = Math.min(startInner.x, startOuter.x);
-  const right = Math.max(startInner.x, startOuter.x);
-  for (let index = 0; index < 8; index++) {
-    slicksCtx.fillStyle = index % 2 ? "#f5f0df" : "#22212b";
-    slicksCtx.fillRect(left + (right - left) * index / 8, centerY - 4, (right - left) / 8 + 1, 8);
-  }
+  const start = slicksTrackSamples[0];
+  slicksCtx.strokeStyle = "#f5f0df";
+  slicksCtx.lineWidth = 7;
+  slicksCtx.setLineDash([5, 5]);
+  slicksCtx.beginPath();
+  slicksCtx.moveTo(start.x - start.normalX * halfWidth, start.y - start.normalY * halfWidth);
+  slicksCtx.lineTo(start.x + start.normalX * halfWidth, start.y + start.normalY * halfWidth);
+  slicksCtx.stroke();
+  slicksCtx.setLineDash([]);
 
   for (const rival of slicksRivals) {
-    drawSlicksCar(rival.progress, rival.lane, rival.color, false, dimensions);
+    const point = slicksTrackPointAtDistance(rival.progress, rival.offset);
+    drawSlicksCar(point.x, point.y, Math.atan2(point.tangentY, point.tangentX), rival.color);
   }
-  drawSlicksCar(slicksPlayer.progress, slicksPlayer.lane, "#ff625c", true, dimensions);
+  drawSlicksCar(slicksPlayer.x, slicksPlayer.y, slicksPlayer.angle, "#ff625c", true);
 
   slicksCtx.fillStyle = "#fff3c9";
   slicksCtx.font = "900 10px ui-monospace, monospace";
   slicksCtx.textAlign = "center";
-  slicksCtx.fillText("SLICKS '80", centerX, centerY);
+  slicksCtx.fillText(track.name.toUpperCase(), centerX, centerY);
 }
 
 function slicksLoop(time) {
@@ -3270,11 +3554,20 @@ window.addEventListener("keyup", (event) => {
 window.addEventListener("blur", () => {
   for (const control of Object.keys(slicksControls)) setSlicksControl(control, false);
 });
-document.getElementById("slicksCard").addEventListener("click", startSlicks);
+document.getElementById("slicksCard").addEventListener("click", openSlicksTrackSelect);
+document.querySelector(".slicks-track-choices").addEventListener("click", (event) => {
+  const choice = event.target.closest("button[data-track-index]");
+  if (choice) selectSlicksTrack(Number(choice.dataset.trackIndex));
+});
+document.getElementById("slicksStartButton").addEventListener("click", startSlicks);
+document.getElementById("slicksTrackBack").addEventListener("click", () => {
+  document.getElementById("slicksHomeButton").click();
+});
 document.getElementById("slicksReplay").addEventListener("click", startSlicks);
 document.getElementById("slicksHomeButton").addEventListener("click", () => {
   slicksRunning = false;
   cancelAnimationFrame(slicksAnimationId);
+  slicksTrackSelect.classList.add("hidden");
   slicksScreen.classList.add("hidden");
   homeScreen.classList.remove("hidden");
 });
