@@ -2284,7 +2284,6 @@ h1 {
   text-transform: uppercase;
   pointer-events: none;
 }
-
 .maze-joystick {
   position: absolute;
   z-index: 2;
@@ -2342,49 +2341,4 @@ h1 {
   text-align: right;
   text-transform: uppercase;
   pointer-events: none;
-}
-
-.maze-complete {
-  position: absolute;
-  z-index: 4;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-  padding: 24px;
-  background: rgba(7, 8, 10, 0.82);
-  text-align: center;
-}
-
-.maze-complete.hidden {
-  display: none;
-}
-
-.maze-complete .eyebrow {
-  margin: 0;
-  color: #e6bc64;
-}
-
-.maze-complete h2 {
-  margin: 0;
-  color: #f0dfbb;
-  font-size: clamp(42px, 12vw, 58px);
-  line-height: 0.9;
-  letter-spacing: -0.06em;
-}
-
-.maze-complete > p:not(.eyebrow) {
-  color: #c1b59d;
-  font-size: 13px;
-}
-
-.maze-complete .start-button {
-  width: min(280px, 100%);
-  flex: none;
-}
-
-.maze-complete .jumper-secondary-button {
-  width: min(280px, 100%);
 }

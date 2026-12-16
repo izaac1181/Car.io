@@ -178,7 +178,7 @@
             </div>
             <div class="game-card-copy">
               <div>
-                <span class="game-card-tag">Find the exit</span>
+                <span class="game-card-tag">Endless maze</span>
                 <strong>Maze of Doom</strong>
               </div>
               <b aria-hidden="true">›</b>
@@ -483,25 +483,15 @@
           </div>
           <div class="maze-coins" aria-live="polite">
             <span>Coins</span>
-            <strong><span aria-hidden="true">●</span> <span id="mazeCoinCount">0 / 6</span></strong>
+            <strong><span aria-hidden="true">●</span> <span id="mazeCoinCount">0</span></strong>
           </div>
         </header>
-        <p id="mazeMessage" class="maze-message" aria-live="polite">Find 6 coins to unlock the exit door</p>
+        <p id="mazeMessage" class="maze-message" aria-live="polite">Endless maze · Tap a door to open it</p>
         <div id="mazeJoystick" class="maze-joystick" role="application" aria-label="Movement joystick">
           <div id="mazeJoystickKnob" class="maze-joystick-knob"></div>
           <span class="maze-joystick-label">MOVE</span>
         </div>
         <p class="maze-hint">Drag to look around</p>
-        <div id="mazeComplete" class="maze-complete hidden">
-          <p class="eyebrow">You made it out</p>
-          <h2>DOOR<br />UNLOCKED</h2>
-          <p id="mazeCompleteMessage">The coins are yours. For now.</p>
-          <button id="mazeReplayButton" type="button" class="start-button">
-            <span>Enter the maze again</span>
-            <b aria-hidden="true">↻</b>
-          </button>
-          <button id="mazeExitButton" class="jumper-secondary-button" type="button">Back to games</button>
-        </div>
       </section>
     </main>
 
