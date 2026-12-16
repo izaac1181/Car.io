@@ -156,6 +156,20 @@
               <b aria-hidden="true">›</b>
             </div>
           </button>
+          <button id="slicksCard" class="game-card" type="button" aria-label="Play Slicks '80">
+            <div class="game-card-art slicks-card-art" aria-hidden="true">
+              <span class="slicks-preview-track"></span>
+              <span class="slicks-preview-car"></span>
+              <span class="slicks-preview-rival"></span>
+            </div>
+            <div class="game-card-copy">
+              <div>
+                <span class="game-card-tag">3-lap race</span>
+                <strong>Slicks '80</strong>
+              </div>
+              <b aria-hidden="true">›</b>
+            </div>
+          </button>
         </div>
         <div class="home-scroll-controls" aria-label="Scroll through games">
           <button id="gamesScrollUp" type="button" aria-label="Scroll games up" disabled>↑ Up</button>
@@ -371,6 +385,44 @@
           <p class="jumper-shop-balance">Pit Coins <strong id="jumperShopCoinBalance">0</strong></p>
           <div id="jumperCharacterList" class="jumper-character-list"></div>
         </section>
+      </section>
+
+      <section id="slicksScreen" class="overlay slicks-screen hidden" aria-label="Slicks '80 racing game">
+        <header class="slicks-header">
+          <button id="slicksHomeButton" class="back-button slicks-back" type="button" aria-label="Back to games">
+            <span aria-hidden="true">‹</span> Games
+          </button>
+          <div class="slicks-stat">
+            <span>Lap</span>
+            <strong id="slicksLap">1 / 3</strong>
+          </div>
+          <div class="slicks-stat">
+            <span>Place</span>
+            <strong id="slicksPlace">4 / 4</strong>
+          </div>
+          <div class="slicks-stat slicks-speed">
+            <span>Speed</span>
+            <strong><span id="slicksSpeed">65</span><small> MPH</small></strong>
+          </div>
+        </header>
+        <canvas id="slicksCanvas" aria-label="Slicks '80 oval-track race"></canvas>
+        <div class="slicks-controls" aria-label="Racing controls">
+          <button id="slicksLeft" type="button" aria-label="Steer left">←</button>
+          <button id="slicksGas" class="slicks-gas" type="button" aria-label="Accelerate">GAS ↑</button>
+          <button id="slicksBrake" type="button" aria-label="Brake">BRAKE</button>
+          <button id="slicksRight" type="button" aria-label="Steer right">→</button>
+        </div>
+        <p class="slicks-hint">← → / A D steer · ↑ / W accelerate · ↓ / S brake · avoid oil</p>
+        <div id="slicksResults" class="slicks-results hidden">
+          <p class="eyebrow">Race finished</p>
+          <h2 id="slicksResultTitle">You won!</h2>
+          <p id="slicksResultTime">Time 00:00.0</p>
+          <button id="slicksReplay" type="button" class="start-button">
+            <span>Race again</span>
+            <b aria-hidden="true">↻</b>
+          </button>
+          <button id="slicksExitButton" class="jumper-secondary-button" type="button">Back to games</button>
+        </div>
       </section>
     </main>
 

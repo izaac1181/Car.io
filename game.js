@@ -2934,3 +2934,354 @@ renderJumperShop();
 window.addEventListener("resize", () => {
   if (!jumperScreen.classList.contains("hidden")) resizeJumper();
 });
+
+const slicksScreen = document.getElementById("slicksScreen");
+const slicksCanvas = document.getElementById("slicksCanvas");
+const slicksCtx = slicksCanvas.getContext("2d");
+const slicksLapEl = document.getElementById("slicksLap");
+const slicksPlaceEl = document.getElementById("slicksPlace");
+const slicksSpeedEl = document.getElementById("slicksSpeed");
+const slicksResults = document.getElementById("slicksResults");
+const slicksResultTitle = document.getElementById("slicksResultTitle");
+const slicksResultTime = document.getElementById("slicksResultTime");
+const SLICKS_LAPS = 3;
+const SLICKS_TAU = Math.PI * 2;
+const slicksControls = { left: false, right: false, gas: false, brake: false };
+const slicksOilPatches = [
+  { angle: 0.85, lane: 0.72, lap: -1 },
+  { angle: 2.45, lane: 0.87, lap: -1 },
+  { angle: 4.8, lane: 0.68, lap: -1 },
+];
+let slicksPlayer = { progress: 0, lane: 0.8, speed: 0.65, spin: 0, collision: 0 };
+let slicksRivals = [];
+let slicksRunning = false;
+let slicksAnimationId = 0;
+let slicksLastTime = 0;
+let slicksElapsed = 0;
+let slicksBestTime = Number(localStorage.getItem("slicks80BestTime")) || Infinity;
+
+function slicksDimensions() {
+  const width = slicksCanvas.clientWidth;
+  const height = slicksCanvas.clientHeight;
+  return {
+    width,
+    height,
+    centerX: width / 2,
+    centerY: height / 2,
+    radiusX: width * 0.46,
+    radiusY: height * 0.46,
+  };
+}
+
+function slicksPoint(angle, lane, dimensions = slicksDimensions()) {
+  return {
+    x: dimensions.centerX + dimensions.radiusX * lane * Math.cos(angle),
+    y: dimensions.centerY + dimensions.radiusY * lane * Math.sin(angle),
+  };
+}
+
+function resizeSlicks() {
+  const rect = slicksCanvas.getBoundingClientRect();
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  slicksCanvas.width = Math.round(rect.width * dpr);
+  slicksCanvas.height = Math.round(rect.height * dpr);
+  slicksCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  drawSlicks();
+}
+
+function updateSlicksHud() {
+  slicksLapEl.textContent = `${Math.min(SLICKS_LAPS, Math.floor(slicksPlayer.progress / SLICKS_TAU) + 1)} / ${SLICKS_LAPS}`;
+  const place = 1 + slicksRivals.filter((rival) => rival.progress > slicksPlayer.progress).length;
+  slicksPlaceEl.textContent = `${place} / 4`;
+  slicksSpeedEl.textContent = String(Math.round(slicksPlayer.speed * 95));
+}
+
+function startSlicks() {
+  cancelAnimationFrame(slicksAnimationId);
+  slicksPlayer = { progress: 0, lane: 0.8, speed: 0.65, spin: 0, collision: 0 };
+  slicksRivals = [
+    { name: "Violet", progress: 1.25, speed: 1.02, lane: 0.68, color: "#b16cff" },
+    { name: "Cyan", progress: 3.2, speed: 1.12, lane: 0.82, color: "#56e0d1" },
+    { name: "Gold", progress: 5.15, speed: 1.18, lane: 0.94, color: "#ffcc54" },
+  ];
+  for (const patch of slicksOilPatches) patch.lap = -1;
+  Object.keys(slicksControls).forEach((control) => { slicksControls[control] = false; });
+  document.querySelectorAll(".slicks-controls button").forEach((button) => button.classList.remove("pressed"));
+  slicksElapsed = 0;
+  slicksRunning = true;
+  slicksResults.classList.add("hidden");
+  slicksScreen.classList.remove("hidden");
+  homeScreen.classList.add("hidden");
+  void slicksCanvas.offsetHeight;
+  resizeSlicks();
+  updateSlicksHud();
+  slicksLastTime = performance.now();
+  slicksAnimationId = requestAnimationFrame(slicksLoop);
+}
+
+function finishSlicksRace(won) {
+  slicksRunning = false;
+  cancelAnimationFrame(slicksAnimationId);
+  Object.keys(slicksControls).forEach((control) => { slicksControls[control] = false; });
+  document.querySelectorAll(".slicks-controls button").forEach((button) => button.classList.remove("pressed"));
+  const place = 1 + slicksRivals.filter((rival) => rival.progress > slicksPlayer.progress).length;
+  slicksResultTitle.textContent = won ? "You won!" : `You placed ${place}${place === 2 ? "nd" : place === 3 ? "rd" : "th"}`;
+  const time = formatSlicksTime(slicksElapsed);
+  let record = "";
+  if (won && slicksElapsed < slicksBestTime) {
+    slicksBestTime = slicksElapsed;
+    localStorage.setItem("slicks80BestTime", String(slicksBestTime));
+    record = " · New record!";
+  }
+  slicksResultTime.textContent = `Race time ${time}${record}`;
+  slicksResults.classList.remove("hidden");
+  drawSlicks();
+}
+
+function formatSlicksTime(seconds) {
+  const minutes = Math.floor(seconds / 60);
+  return `${String(minutes).padStart(2, "0")}:${(seconds % 60).toFixed(1).padStart(4, "0")}`;
+}
+
+function updateSlicks(dt) {
+  slicksElapsed += dt;
+  const steering = Number(slicksControls.right) - Number(slicksControls.left);
+  slicksPlayer.lane += steering * dt * 0.32;
+  slicksPlayer.lane = Math.max(0.5, Math.min(1.08, slicksPlayer.lane));
+  const onTrack = slicksPlayer.lane >= 0.58 && slicksPlayer.lane <= 1;
+  if (slicksControls.gas) slicksPlayer.speed += 0.82 * dt;
+  if (slicksControls.brake) slicksPlayer.speed -= 1.45 * dt;
+  slicksPlayer.speed -= (onTrack ? 0.16 : 1.1) * dt;
+  slicksPlayer.speed = Math.max(0.28, Math.min(1.58, slicksPlayer.speed));
+
+  slicksPlayer.spin = Math.max(0, slicksPlayer.spin - dt);
+  slicksPlayer.collision = Math.max(0, slicksPlayer.collision - dt);
+  if (slicksPlayer.spin > 0) {
+    slicksPlayer.lane += Math.sin(slicksElapsed * 28) * dt * 0.16;
+    slicksPlayer.speed = Math.max(0.3, slicksPlayer.speed - 0.42 * dt);
+  }
+  if (slicksPlayer.lane <= 0.6 || slicksPlayer.lane >= 0.98) {
+    slicksPlayer.speed = Math.max(0.3, slicksPlayer.speed - 0.65 * dt);
+  }
+  slicksPlayer.progress += slicksPlayer.speed * dt;
+
+  for (const rival of slicksRivals) rival.progress += rival.speed * dt;
+
+  const lap = Math.floor(slicksPlayer.progress / SLICKS_TAU);
+  const angle = slicksPlayer.progress % SLICKS_TAU;
+  for (const patch of slicksOilPatches) {
+    const angleDifference = Math.atan2(Math.sin(angle - patch.angle), Math.cos(angle - patch.angle));
+    if (patch.lap !== lap && Math.abs(angleDifference) < 0.055 &&
+      Math.abs(slicksPlayer.lane - patch.lane) < 0.09) {
+      patch.lap = lap;
+      slicksPlayer.spin = 0.75;
+      slicksPlayer.speed = Math.max(0.35, slicksPlayer.speed * 0.55);
+      break;
+    }
+  }
+
+  if (slicksPlayer.collision === 0) {
+    for (const rival of slicksRivals) {
+      const rivalAngle = rival.progress % SLICKS_TAU;
+      const difference = Math.atan2(Math.sin(angle - rivalAngle), Math.cos(angle - rivalAngle));
+      if (Math.abs(difference) < 0.075 && Math.abs(slicksPlayer.lane - rival.lane) < 0.075) {
+        slicksPlayer.speed = Math.max(0.3, slicksPlayer.speed * 0.68);
+        slicksPlayer.collision = 0.8;
+        break;
+      }
+    }
+  }
+
+  updateSlicksHud();
+  const finishLine = SLICKS_LAPS * SLICKS_TAU;
+  if (slicksPlayer.progress >= finishLine) {
+    finishSlicksRace(slicksRivals.every((rival) => rival.progress < finishLine));
+  } else if (slicksRivals.some((rival) => rival.progress >= finishLine)) {
+    finishSlicksRace(false);
+  }
+}
+
+function drawSlicksCar(progress, lane, color, player = false, dimensions = slicksDimensions()) {
+  const angle = progress % SLICKS_TAU;
+  const point = slicksPoint(angle, lane, dimensions);
+  const tangent = Math.atan2(
+    dimensions.radiusY * Math.cos(angle),
+    -dimensions.radiusX * Math.sin(angle),
+  );
+  const carWidth = Math.max(12, dimensions.width * 0.05);
+  const carLength = carWidth * 1.55;
+
+  slicksCtx.save();
+  slicksCtx.translate(point.x, point.y);
+  slicksCtx.rotate(tangent + Math.PI / 2);
+  slicksCtx.shadowColor = color;
+  slicksCtx.shadowBlur = player ? 12 : 5;
+  slicksCtx.fillStyle = "#14131a";
+  slicksCtx.fillRect(-carWidth * 0.62, -carLength * 0.42, carWidth * 1.24, carLength * 0.84);
+  slicksCtx.fillStyle = color;
+  slicksCtx.beginPath();
+  slicksCtx.roundRect(-carWidth / 2, -carLength / 2, carWidth, carLength, carWidth * 0.3);
+  slicksCtx.fill();
+  slicksCtx.shadowBlur = 0;
+  slicksCtx.fillStyle = player ? "#fff0bc" : "rgba(255,255,255,0.82)";
+  slicksCtx.fillRect(-carWidth * 0.31, -carLength * 0.23, carWidth * 0.62, carLength * 0.2);
+  slicksCtx.fillStyle = "#ff5268";
+  slicksCtx.fillRect(-carWidth * 0.33, carLength * 0.31, carWidth * 0.22, carLength * 0.08);
+  slicksCtx.fillRect(carWidth * 0.11, carLength * 0.31, carWidth * 0.22, carLength * 0.08);
+  slicksCtx.restore();
+}
+
+function drawSlicks() {
+  const dimensions = slicksDimensions();
+  const { width, height, centerX, centerY, radiusX, radiusY } = dimensions;
+  if (!width || !height) return;
+
+  slicksCtx.fillStyle = "#185337";
+  slicksCtx.fillRect(0, 0, width, height);
+  slicksCtx.fillStyle = "rgba(130,226,122,0.08)";
+  for (let y = 0; y < height; y += 24) {
+    slicksCtx.fillRect(0, y, width, 11);
+  }
+
+  slicksCtx.fillStyle = "#f4c84e";
+  slicksCtx.beginPath();
+  slicksCtx.ellipse(centerX, centerY, radiusX, radiusY, 0, 0, SLICKS_TAU);
+  slicksCtx.fill();
+  slicksCtx.fillStyle = "#40404e";
+  slicksCtx.beginPath();
+  slicksCtx.ellipse(centerX, centerY, radiusX * 0.985, radiusY * 0.985, 0, 0, SLICKS_TAU);
+  slicksCtx.fill();
+  slicksCtx.fillStyle = "#236343";
+  slicksCtx.beginPath();
+  slicksCtx.ellipse(centerX, centerY, radiusX * 0.58, radiusY * 0.58, 0, 0, SLICKS_TAU);
+  slicksCtx.fill();
+  slicksCtx.strokeStyle = "rgba(255,255,255,0.46)";
+  slicksCtx.lineWidth = 2;
+  slicksCtx.setLineDash([6, 8]);
+  slicksCtx.beginPath();
+  slicksCtx.ellipse(centerX, centerY, radiusX * 0.79, radiusY * 0.79, 0, 0, SLICKS_TAU);
+  slicksCtx.stroke();
+  slicksCtx.setLineDash([]);
+
+  slicksCtx.strokeStyle = "#ff5ab3";
+  slicksCtx.lineWidth = 3;
+  slicksCtx.beginPath();
+  slicksCtx.ellipse(centerX, centerY, radiusX * 0.58, radiusY * 0.58, 0, 0, SLICKS_TAU);
+  slicksCtx.stroke();
+
+  for (let index = 0; index < 10; index++) {
+    const angle = index * SLICKS_TAU / 10;
+    const tree = slicksPoint(angle, 1.08, dimensions);
+    slicksCtx.fillStyle = "#143b32";
+    slicksCtx.beginPath();
+    slicksCtx.arc(tree.x + 2, tree.y + 3, 7, 0, SLICKS_TAU);
+    slicksCtx.fill();
+    slicksCtx.fillStyle = index % 2 ? "#4cbb72" : "#7bd478";
+    slicksCtx.beginPath();
+    slicksCtx.arc(tree.x, tree.y, 6, 0, SLICKS_TAU);
+    slicksCtx.fill();
+  }
+
+  for (const patch of slicksOilPatches) {
+    const point = slicksPoint(patch.angle, patch.lane, dimensions);
+    const oilRadius = Math.max(7, width * 0.023);
+    slicksCtx.fillStyle = "#171822";
+    slicksCtx.beginPath();
+    slicksCtx.ellipse(point.x, point.y, oilRadius * 1.4, oilRadius, 0.4, 0, SLICKS_TAU);
+    slicksCtx.fill();
+    slicksCtx.strokeStyle = "rgba(184,115,255,0.6)";
+    slicksCtx.lineWidth = 1;
+    slicksCtx.beginPath();
+    slicksCtx.ellipse(point.x, point.y, oilRadius * 0.65, oilRadius * 0.45, -0.5, 0, SLICKS_TAU);
+    slicksCtx.stroke();
+  }
+
+  const startInner = slicksPoint(0, 0.58, dimensions);
+  const startOuter = slicksPoint(0, 0.985, dimensions);
+  const left = Math.min(startInner.x, startOuter.x);
+  const right = Math.max(startInner.x, startOuter.x);
+  for (let index = 0; index < 8; index++) {
+    slicksCtx.fillStyle = index % 2 ? "#f5f0df" : "#22212b";
+    slicksCtx.fillRect(left + (right - left) * index / 8, centerY - 4, (right - left) / 8 + 1, 8);
+  }
+
+  for (const rival of slicksRivals) {
+    drawSlicksCar(rival.progress, rival.lane, rival.color, false, dimensions);
+  }
+  drawSlicksCar(slicksPlayer.progress, slicksPlayer.lane, "#ff625c", true, dimensions);
+
+  slicksCtx.fillStyle = "#fff3c9";
+  slicksCtx.font = "900 10px ui-monospace, monospace";
+  slicksCtx.textAlign = "center";
+  slicksCtx.fillText("SLICKS '80", centerX, centerY);
+}
+
+function slicksLoop(time) {
+  if (!slicksRunning) return;
+  const dt = Math.min(0.04, (time - slicksLastTime) / 1000);
+  slicksLastTime = time;
+  updateSlicks(dt);
+  drawSlicks();
+  if (slicksRunning) slicksAnimationId = requestAnimationFrame(slicksLoop);
+}
+
+function setSlicksControl(control, pressed) {
+  slicksControls[control] = pressed;
+  const button = document.getElementById(`slicks${control[0].toUpperCase()}${control.slice(1)}`);
+  if (button) button.classList.toggle("pressed", pressed);
+}
+
+for (const control of Object.keys(slicksControls)) {
+  const button = document.getElementById(`slicks${control[0].toUpperCase()}${control.slice(1)}`);
+  button.addEventListener("pointerdown", (event) => {
+    event.preventDefault();
+    button.setPointerCapture(event.pointerId);
+    setSlicksControl(control, true);
+  });
+  for (const eventName of ["pointerup", "pointercancel", "lostpointercapture"]) {
+    button.addEventListener(eventName, () => setSlicksControl(control, false));
+  }
+}
+
+window.addEventListener("keydown", (event) => {
+  if (!slicksRunning) return;
+  const keys = {
+    ArrowLeft: "left", a: "left", A: "left",
+    ArrowRight: "right", d: "right", D: "right",
+    ArrowUp: "gas", w: "gas", W: "gas",
+    ArrowDown: "brake", s: "brake", S: "brake",
+  };
+  const control = keys[event.key];
+  if (!control) return;
+  event.preventDefault();
+  setSlicksControl(control, true);
+});
+
+window.addEventListener("keyup", (event) => {
+  const keys = {
+    ArrowLeft: "left", a: "left", A: "left",
+    ArrowRight: "right", d: "right", D: "right",
+    ArrowUp: "gas", w: "gas", W: "gas",
+    ArrowDown: "brake", s: "brake", S: "brake",
+  };
+  if (keys[event.key]) setSlicksControl(keys[event.key], false);
+});
+
+window.addEventListener("blur", () => {
+  for (const control of Object.keys(slicksControls)) setSlicksControl(control, false);
+});
+document.getElementById("slicksCard").addEventListener("click", startSlicks);
+document.getElementById("slicksReplay").addEventListener("click", startSlicks);
+document.getElementById("slicksHomeButton").addEventListener("click", () => {
+  slicksRunning = false;
+  cancelAnimationFrame(slicksAnimationId);
+  slicksScreen.classList.add("hidden");
+  homeScreen.classList.remove("hidden");
+});
+document.getElementById("slicksExitButton").addEventListener("click", () => {
+  slicksResults.classList.add("hidden");
+  document.getElementById("slicksHomeButton").click();
+});
+window.addEventListener("resize", () => {
+  if (!slicksScreen.classList.contains("hidden")) resizeSlicks();
+});
