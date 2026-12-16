@@ -118,6 +118,16 @@ renderGarage();
 
 function updateCoinHud() {
   coinsEl.textContent = state.coins;
+  document.getElementById("jumperCoinBalance").textContent = state.coins;
+  document.getElementById("jumperShopCoinBalance").textContent = state.coins;
+}
+
+function changePitCoins(amount) {
+  state.coins = Math.max(0, state.coins + amount);
+  localStorage.setItem("nightDriverPitCoins", String(state.coins));
+  updateCoinHud();
+  renderGarage();
+  if (typeof renderJumperShop === "function") renderJumperShop();
 }
 
 function renderGarage() {
@@ -540,11 +550,9 @@ carActionButton.addEventListener("click", () => {
   const vehicle = vehicles[previewCarIndex];
   if (!unlockedCars.has(vehicle.id)) {
     if (state.coins < vehicle.price) return;
-    state.coins -= vehicle.price;
-    localStorage.setItem("nightDriverPitCoins", String(state.coins));
+    changePitCoins(-vehicle.price);
     unlockedCars.add(vehicle.id);
     saveUnlockedCars();
-    updateCoinHud();
   }
   selectedCarId = vehicle.id;
   localStorage.setItem("nightDriverSelectedCar", selectedCarId);
@@ -2206,6 +2214,43 @@ const jumperComplete = document.getElementById("jumperComplete");
 const jumperCompleteTitle = document.getElementById("jumperCompleteTitle");
 const jumperCompleteMessage = document.getElementById("jumperCompleteMessage");
 const jumperNextButton = document.getElementById("jumperNextButton");
+const jumperShop = document.getElementById("jumperShop");
+const jumperCharacterList = document.getElementById("jumperCharacterList");
+
+function renderJumperShop() {
+  jumperCharacterList.replaceChildren();
+  for (const character of jumperCharacters) {
+    const unlocked = unlockedJumperCharacters.has(character.id);
+    const selected = character.id === selectedJumperCharacterId;
+    const card = document.createElement("article");
+    card.className = "jumper-character-card";
+
+    const swatch = document.createElement("span");
+    swatch.className = "jumper-character-swatch";
+    swatch.style.backgroundColor = character.color;
+    swatch.style.color = character.color;
+    swatch.setAttribute("aria-hidden", "true");
+
+    const copy = document.createElement("span");
+    copy.className = "jumper-character-copy";
+    const name = document.createElement("strong");
+    name.textContent = character.name;
+    const benefit = document.createElement("span");
+    benefit.textContent = character.benefit;
+    copy.append(name, benefit);
+
+    const action = document.createElement("button");
+    action.type = "button";
+    action.dataset.characterId = character.id;
+    action.disabled = selected || (!unlocked && state.coins < character.price);
+    action.textContent = selected
+      ? "Selected"
+      : unlocked ? "Choose" : `Unlock · ${character.price}`;
+    card.append(swatch, copy, action);
+    jumperCharacterList.append(card);
+  }
+}
+
 function createJumperLevel(levelNumber) {
   const layouts = [
     [[0, 0.84, 0.2], [0.21, 0.71, 0.15], [0.41, 0.62, 0.14], [0.62, 0.71, 0.14], [0.82, 0.58, 0.17]],
@@ -2293,9 +2338,69 @@ const JUMPER_LEVELS = [
   },
   ...Array.from({ length: 84 }, (_, index) => createJumperLevel(index + 17)),
 ];
+
+for (const [levelIndex, level] of JUMPER_LEVELS.entries()) {
+  const platforms = level.platforms;
+  if (!level.movingPlatforms?.length) {
+    const gaps = platforms.slice(0, -1).map((platform, index) => ({
+      left: platform[0] + platform[2],
+      right: platforms[index + 1][0],
+      y: (platform[1] + platforms[index + 1][1]) / 2 - 0.025,
+    })).filter((gap) => gap.right - gap.left > 0.06);
+    const gap = gaps.reduce((widest, current) =>
+      current.right - current.left > widest.right - widest.left ? current : widest,
+    gaps[0] || { left: 0.42, right: 0.58, y: 0.68 });
+    const gapWidth = gap.right - gap.left;
+    const platformWidth = Math.min(0.12, gapWidth * 0.72);
+    level.movingPlatforms = [[
+      (gap.left + gap.right - platformWidth) / 2,
+      gap.y,
+      platformWidth,
+      Math.max(0.012, Math.min(0.04, (gapWidth - platformWidth) / 2)),
+      1.25 + (levelIndex % 4) * 0.16,
+      levelIndex * 0.73,
+    ]];
+  }
+  if (!level.portals || level.portals.length < 2) {
+    const firstPortalPlatform = platforms[1];
+    const secondPortalPlatform = platforms[Math.max(1, platforms.length - 2)];
+    level.portals = [firstPortalPlatform, secondPortalPlatform].map(([x, y, width]) => [
+      x + width / 2,
+      y - 0.035,
+    ]);
+  }
+  level.coins = [...new Set([
+    1,
+    Math.floor((platforms.length - 1) / 2),
+    Math.max(1, platforms.length - 2),
+  ])].map((platformIndex) => {
+    const [x, y, width] = platforms[platformIndex];
+    return [x + width / 2, y - 0.04];
+  });
+}
+
+const jumperCharacters = [
+  { id: "starter", name: "Rookie", price: 0, benefit: "Balanced movement", color: "#ff785f", speed: 1, jump: 1 },
+  { id: "sprinter", name: "Dash", price: 18, benefit: "15% faster movement", color: "#56d9c2", speed: 1.15, jump: 1 },
+  { id: "hopper", name: "Hopper", price: 30, benefit: "20% higher jumps", color: "#ffd166", speed: 1, jump: 1.2 },
+  { id: "comet", name: "Comet", price: 50, benefit: "10% faster and higher", color: "#b69cff", speed: 1.1, jump: 1.1 },
+];
+const jumperCharactersById = new Map(jumperCharacters.map((character) => [character.id, character]));
+const unlockedJumperCharacters = new Set(
+  (localStorage.getItem("nightDriverUnlockedJumperCharacters") || "starter")
+    .split(",")
+    .filter((id) => jumperCharactersById.has(id)),
+);
+unlockedJumperCharacters.add("starter");
+let selectedJumperCharacterId = localStorage.getItem("nightDriverSelectedJumperCharacter") || "starter";
+if (!unlockedJumperCharacters.has(selectedJumperCharacterId)) selectedJumperCharacterId = "starter";
+const claimedJumperCoins = new Set(
+  (localStorage.getItem("nightDriverJumperCollectedCoins") || "").split(",").filter(Boolean),
+);
 const jumperControls = { left: false, right: false };
 let jumperLevelIndex = 0;
 let jumperRunning = false;
+let jumperShopShouldResume = false;
 let jumperAnimationId = 0;
 let jumperLastTime = 0;
 let jumperTime = 0;
@@ -2304,6 +2409,7 @@ let jumperPortalLock = -1;
 let jumperPlatforms = [];
 let jumperSpikes = [];
 let jumperPortals = [];
+let jumperCoins = [];
 let jumperPlayer = { x: 0, y: 0, vx: 0, vy: 0, width: 28, height: 38, grounded: false };
 
 function resizeJumper() {
@@ -2356,6 +2462,12 @@ function resizeJumper() {
     y: rect.height * y,
     radius: Math.max(15, Math.min(22, rect.width * 0.05)),
   }));
+  jumperCoins = (level.coins || []).map(([x, y], coinIndex) => ({
+    id: `${jumperLevelIndex}:${coinIndex}`,
+    x: rect.width * x,
+    y: rect.height * y,
+    radius: Math.max(7, Math.min(10, rect.width * 0.025)),
+  })).filter((coin) => !claimedJumperCoins.has(coin.id));
   if (!jumperPlayer.y) resetJumperPlayer();
   drawJumper();
 }
@@ -2380,6 +2492,7 @@ function startJumper(levelIndex = jumperLevelIndex) {
   jumperTime = 0;
   jumperControls.left = false;
   jumperControls.right = false;
+  jumperShop.classList.add("hidden");
   jumperLevelEl.textContent = `${jumperLevelIndex + 1} / ${JUMPER_LEVELS.length}`;
   jumperComplete.classList.add("hidden");
   jumperScreen.classList.remove("hidden");
@@ -2393,7 +2506,8 @@ function startJumper(levelIndex = jumperLevelIndex) {
 
 function jumperJump() {
   if (jumperRunning && jumperPlayer.grounded) {
-    jumperPlayer.vy = -Math.max(500, jumperCanvas.clientHeight * 1.05);
+    const character = jumperCharactersById.get(selectedJumperCharacterId);
+    jumperPlayer.vy = -Math.max(500, jumperCanvas.clientHeight * 1.05) * character.jump;
     jumperPlayer.grounded = false;
     jumperPlayer.platform = null;
   }
@@ -2439,7 +2553,8 @@ function updateJumper(dt) {
   }
 
   const direction = Number(jumperControls.right) - Number(jumperControls.left);
-  jumperPlayer.vx = direction * Math.max(170, width * 0.56);
+  const character = jumperCharactersById.get(selectedJumperCharacterId);
+  jumperPlayer.vx = direction * Math.max(170, width * 0.56) * character.speed;
   jumperPlayer.x += jumperPlayer.vx * dt;
   jumperPlayer.x = Math.max(0, Math.min(width - jumperPlayer.width, jumperPlayer.x));
   jumperPlayer.vy += Math.max(1200, height * 2.45) * dt;
@@ -2473,6 +2588,18 @@ function updateJumper(dt) {
       return;
     }
   }
+
+  jumperCoins = jumperCoins.filter((coin) => {
+    const closestX = Math.max(jumperPlayer.x, Math.min(coin.x, jumperPlayer.x + jumperPlayer.width));
+    const closestY = Math.max(jumperPlayer.y, Math.min(coin.y, jumperPlayer.y + jumperPlayer.height));
+    if (Math.hypot(coin.x - closestX, coin.y - closestY) < coin.radius) {
+      claimedJumperCoins.add(coin.id);
+      localStorage.setItem("nightDriverJumperCollectedCoins", [...claimedJumperCoins].join(","));
+      changePitCoins(1);
+      return false;
+    }
+    return true;
+  });
 
   if (jumperPortalLock >= 0) {
     const lockedPortal = jumperPortals[jumperPortalLock];
@@ -2621,6 +2748,23 @@ function drawJumper() {
     jumperCtx.restore();
   }
 
+  for (const coin of jumperCoins) {
+    jumperCtx.save();
+    jumperCtx.shadowColor = "#ffd36d";
+    jumperCtx.shadowBlur = 12;
+    jumperCtx.fillStyle = "#ffd36d";
+    jumperCtx.beginPath();
+    jumperCtx.arc(coin.x, coin.y, coin.radius, 0, Math.PI * 2);
+    jumperCtx.fill();
+    jumperCtx.shadowBlur = 0;
+    jumperCtx.strokeStyle = "#fff2bc";
+    jumperCtx.lineWidth = 2;
+    jumperCtx.beginPath();
+    jumperCtx.arc(coin.x, coin.y, coin.radius * 0.58, 0, Math.PI * 2);
+    jumperCtx.stroke();
+    jumperCtx.restore();
+  }
+
   const goal = jumperPlatforms[jumperPlatforms.length - 1];
   const doorWidth = Math.max(24, width * 0.075);
   const doorHeight = Math.max(42, height * 0.105);
@@ -2655,7 +2799,8 @@ function drawJumper() {
     Math.PI * 2,
   );
   jumperCtx.fill();
-  jumperCtx.fillStyle = "#ff785f";
+  const selectedCharacter = jumperCharactersById.get(selectedJumperCharacterId);
+  jumperCtx.fillStyle = selectedCharacter.color;
   jumperCtx.beginPath();
   jumperCtx.roundRect(jumperPlayer.x, jumperPlayer.y, jumperPlayer.width, jumperPlayer.height, 7);
   jumperCtx.fill();
@@ -2743,6 +2888,49 @@ document.getElementById("jumperExitButton").addEventListener("click", () => {
   jumperComplete.classList.add("hidden");
   document.getElementById("jumperHomeButton").click();
 });
+document.getElementById("jumperShopButton").addEventListener("click", () => {
+  jumperShopShouldResume = jumperRunning;
+  jumperRunning = false;
+  cancelAnimationFrame(jumperAnimationId);
+  setJumperControl("left", false);
+  setJumperControl("right", false);
+  renderJumperShop();
+  jumperShop.classList.remove("hidden");
+});
+document.getElementById("jumperShopClose").addEventListener("click", () => {
+  jumperShop.classList.add("hidden");
+  if (jumperShopShouldResume && !jumperComplete.classList.contains("hidden")) {
+    jumperShopShouldResume = false;
+    return;
+  }
+  if (jumperShopShouldResume) {
+    jumperRunning = true;
+    jumperLastTime = performance.now();
+    jumperAnimationId = requestAnimationFrame(jumperLoop);
+  }
+  jumperShopShouldResume = false;
+});
+jumperCharacterList.addEventListener("click", (event) => {
+  const action = event.target.closest("button[data-character-id]");
+  if (!action) return;
+  const character = jumperCharactersById.get(action.dataset.characterId);
+  if (!character) return;
+
+  if (!unlockedJumperCharacters.has(character.id)) {
+    if (state.coins < character.price) return;
+    changePitCoins(-character.price);
+    unlockedJumperCharacters.add(character.id);
+    localStorage.setItem(
+      "nightDriverUnlockedJumperCharacters",
+      [...unlockedJumperCharacters].join(","),
+    );
+  }
+  selectedJumperCharacterId = character.id;
+  localStorage.setItem("nightDriverSelectedJumperCharacter", character.id);
+  renderJumperShop();
+  drawJumper();
+});
+renderJumperShop();
 window.addEventListener("resize", () => {
   if (!jumperScreen.classList.contains("hidden")) resizeJumper();
 });

@@ -1416,6 +1416,33 @@ h1 {
   font-variant-numeric: tabular-nums;
 }
 
+.jumper-wallet {
+  display: grid;
+  justify-items: end;
+  gap: 3px;
+  margin-left: 12px;
+}
+
+.jumper-wallet > strong {
+  color: #ffd36d;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.jumper-wallet button,
+.jumper-shop-header button {
+  min-width: 62px;
+  min-height: 28px;
+  border: 1px solid rgba(255,255,255,0.16);
+  border-radius: 9px;
+  color: white;
+  background: #303752;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 900;
+  cursor: pointer;
+}
+
 #jumperCanvas {
   width: min(420px, 94vw);
   height: min(600px, calc(100dvh - 198px));
@@ -1524,6 +1551,117 @@ h1 {
   font-size: 12px;
   font-weight: 800;
   cursor: pointer;
+}
+
+.jumper-shop {
+  position: absolute;
+  z-index: 8;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  padding: max(24px, env(safe-area-inset-top)) 20px max(24px, env(safe-area-inset-bottom));
+  overflow-y: auto;
+  color: white;
+  background:
+    radial-gradient(circle at 80% 16%, rgba(143,225,178,0.16), transparent 30%),
+    linear-gradient(180deg, #171b32 0%, #101321 100%);
+}
+
+.jumper-shop.hidden {
+  display: none;
+}
+
+.jumper-shop-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.jumper-shop-header .eyebrow {
+  margin: 0 0 5px;
+}
+
+.jumper-shop-header h2 {
+  margin: 0;
+  font-size: clamp(24px, 7vw, 34px);
+  letter-spacing: -0.05em;
+}
+
+.jumper-shop-header button {
+  width: 40px;
+  height: 40px;
+  font-size: 26px;
+}
+
+.jumper-shop-balance {
+  margin: 12px 0;
+  color: #a4a8c0;
+  font-size: 12px;
+}
+
+.jumper-shop-balance strong {
+  color: #ffd36d;
+  font-variant-numeric: tabular-nums;
+}
+
+.jumper-character-list {
+  display: grid;
+  gap: 10px;
+  overflow-y: auto;
+}
+
+.jumper-character-card {
+  display: grid;
+  grid-template-columns: 38px 1fr auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 76px;
+  padding: 11px;
+  border: 1px solid rgba(255,255,255,0.1);
+  border-radius: 14px;
+  background: rgba(31,37,59,0.86);
+}
+
+.jumper-character-swatch {
+  width: 30px;
+  height: 38px;
+  border: 2px solid rgba(255,255,255,0.72);
+  border-radius: 10px 10px 7px 7px;
+  box-shadow: 0 0 14px currentColor;
+}
+
+.jumper-character-copy {
+  display: grid;
+  gap: 4px;
+}
+
+.jumper-character-copy strong {
+  font-size: 13px;
+}
+
+.jumper-character-copy span {
+  color: #a4a8c0;
+  font-size: 10px;
+}
+
+.jumper-character-card button {
+  min-width: 84px;
+  min-height: 34px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 9px;
+  color: #17202d;
+  background: #8fe1b2;
+  font: inherit;
+  font-size: 10px;
+  font-weight: 900;
+  cursor: pointer;
+}
+
+.jumper-character-card button:disabled {
+  color: #aeb7c5;
+  background: #30374b;
+  cursor: default;
 }
 
 @media (min-height: 700px) and (min-width: 481px) {

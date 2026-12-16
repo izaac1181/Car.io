@@ -337,6 +337,10 @@
             <span>Level</span>
             <strong id="jumperLevel">1 / 100</strong>
           </div>
+          <div class="jumper-wallet">
+            <strong><span aria-hidden="true">●</span> <span id="jumperCoinBalance">0</span></strong>
+            <button id="jumperShopButton" type="button">Shop</button>
+          </div>
         </header>
         <canvas id="jumperCanvas" aria-label="Jumper platform game. Reach the door."></canvas>
         <div class="jumper-controls" aria-label="Jumper controls">
@@ -356,6 +360,17 @@
           <button id="jumperReplayButton" class="jumper-secondary-button" type="button">Replay level</button>
           <button id="jumperExitButton" class="jumper-secondary-button" type="button">Back to games</button>
         </div>
+        <section id="jumperShop" class="jumper-shop hidden" aria-label="Jumper character shop">
+          <header class="jumper-shop-header">
+            <div>
+              <p class="eyebrow">Jumper shop</p>
+              <h2>Choose your hero</h2>
+            </div>
+            <button id="jumperShopClose" type="button" aria-label="Close shop">×</button>
+          </header>
+          <p class="jumper-shop-balance">Pit Coins <strong id="jumperShopCoinBalance">0</strong></p>
+          <div id="jumperCharacterList" class="jumper-character-list"></div>
+        </section>
       </section>
     </main>
 
