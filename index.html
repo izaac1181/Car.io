@@ -170,6 +170,20 @@
               <b aria-hidden="true">›</b>
             </div>
           </button>
+          <button id="mazeCard" class="game-card" type="button" aria-label="Play Maze of Doom">
+            <div class="game-card-art maze-card-art" aria-hidden="true">
+              <span class="maze-card-door"></span>
+              <span class="maze-card-coin"></span>
+              <span class="maze-card-light"></span>
+            </div>
+            <div class="game-card-copy">
+              <div>
+                <span class="game-card-tag">Find the exit</span>
+                <strong>Maze of Doom</strong>
+              </div>
+              <b aria-hidden="true">›</b>
+            </div>
+          </button>
         </div>
         <div class="home-scroll-controls" aria-label="Scroll through games">
           <button id="gamesScrollUp" type="button" aria-label="Scroll games up" disabled>↑ Up</button>
@@ -455,6 +469,39 @@
             <button id="slicksShopBack" class="jumper-secondary-button" type="button">Back</button>
           </div>
         </section>
+      </section>
+
+      <section id="mazeScreen" class="overlay maze-screen hidden" aria-label="Maze of Doom first-person maze game">
+        <canvas id="mazeCanvas" aria-label="First-person view inside a dark maze"></canvas>
+        <header class="maze-header">
+          <button id="mazeHomeButton" class="back-button maze-back" type="button" aria-label="Back to games">
+            <span aria-hidden="true">‹</span> Games
+          </button>
+          <div class="maze-title">
+            <span>Maze of</span>
+            <strong>DOOM</strong>
+          </div>
+          <div class="maze-coins" aria-live="polite">
+            <span>Coins</span>
+            <strong><span aria-hidden="true">●</span> <span id="mazeCoinCount">0 / 6</span></strong>
+          </div>
+        </header>
+        <p id="mazeMessage" class="maze-message" aria-live="polite">Find 6 coins to unlock the exit door</p>
+        <div id="mazeJoystick" class="maze-joystick" role="application" aria-label="Movement joystick">
+          <div id="mazeJoystickKnob" class="maze-joystick-knob"></div>
+          <span class="maze-joystick-label">MOVE</span>
+        </div>
+        <p class="maze-hint">Drag to look around</p>
+        <div id="mazeComplete" class="maze-complete hidden">
+          <p class="eyebrow">You made it out</p>
+          <h2>DOOR<br />UNLOCKED</h2>
+          <p id="mazeCompleteMessage">The coins are yours. For now.</p>
+          <button id="mazeReplayButton" type="button" class="start-button">
+            <span>Enter the maze again</span>
+            <b aria-hidden="true">↻</b>
+          </button>
+          <button id="mazeExitButton" class="jumper-secondary-button" type="button">Back to games</button>
+        </div>
       </section>
     </main>
 

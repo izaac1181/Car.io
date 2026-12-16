@@ -3715,3 +3715,470 @@ document.getElementById("slicksExitButton").addEventListener("click", () => {
 window.addEventListener("resize", () => {
   if (!slicksScreen.classList.contains("hidden")) resizeSlicks();
 });
+
+const mazeScreen = document.getElementById("mazeScreen");
+const mazeCanvas = document.getElementById("mazeCanvas");
+const mazeCtx = mazeCanvas.getContext("2d");
+const mazeJoystick = document.getElementById("mazeJoystick");
+const mazeJoystickKnob = document.getElementById("mazeJoystickKnob");
+const mazeCoinCount = document.getElementById("mazeCoinCount");
+const mazeMessage = document.getElementById("mazeMessage");
+const mazeComplete = document.getElementById("mazeComplete");
+const MAZE_SIZE = 17;
+const MAZE_REQUIRED_COINS = 6;
+const mazeInput = { x: 0, y: 0 };
+const mazeKeys = new Set();
+let mazeMap = [];
+let mazeCoins = [];
+let mazePlayer = { x: 1.5, y: 1.5, angle: 0, pitch: 0 };
+let mazeCollected = 0;
+let mazeRunning = false;
+let mazeLastTime = 0;
+let mazeAnimationId = 0;
+let mazeLookPointer = null;
+let mazeLookLast = null;
+let mazeJoystickPointer = null;
+
+function mazeShuffle(items) {
+  for (let index = items.length - 1; index > 0; index -= 1) {
+    const swap = Math.floor(Math.random() * (index + 1));
+    [items[index], items[swap]] = [items[swap], items[index]];
+  }
+  return items;
+}
+
+function createMaze() {
+  mazeMap = Array.from({ length: MAZE_SIZE }, () => Array(MAZE_SIZE).fill(1));
+  const stack = [[1, 1]];
+  mazeMap[1][1] = 0;
+
+  while (stack.length) {
+    const [x, y] = stack[stack.length - 1];
+    const choices = mazeShuffle([[2, 0], [-2, 0], [0, 2], [0, -2]])
+      .filter(([dx, dy]) => {
+        const nextX = x + dx;
+        const nextY = y + dy;
+        return nextX > 0 && nextX < MAZE_SIZE - 1 &&
+          nextY > 0 && nextY < MAZE_SIZE - 1 &&
+          mazeMap[nextY][nextX] === 1;
+      });
+
+    if (!choices.length) {
+      stack.pop();
+      continue;
+    }
+
+    const [dx, dy] = choices[0];
+    mazeMap[y + dy / 2][x + dx / 2] = 0;
+    mazeMap[y + dy][x + dx] = 0;
+    stack.push([x + dx, y + dy]);
+  }
+
+  const exitX = MAZE_SIZE - 2;
+  const exitY = MAZE_SIZE - 2;
+  mazeMap[exitY][exitX] = 2;
+  for (let y = 1; y < MAZE_SIZE - 1; y += 1) {
+    for (let x = 1; x < MAZE_SIZE - 1; x += 1) {
+      if (mazeMap[y][x] !== 1) continue;
+      const besidePassage = mazeMap[y - 1][x] === 0 || mazeMap[y + 1][x] === 0 ||
+        mazeMap[y][x - 1] === 0 || mazeMap[y][x + 1] === 0;
+      if (besidePassage && Math.random() < 0.18) mazeMap[y][x] = 3;
+    }
+  }
+
+  const passages = [];
+  for (let y = 1; y < MAZE_SIZE - 1; y += 1) {
+    for (let x = 1; x < MAZE_SIZE - 1; x += 1) {
+      if (mazeMap[y][x] === 0 && (x !== 1 || y !== 1)) passages.push({ x: x + 0.5, y: y + 0.5 });
+    }
+  }
+  mazeCoins = mazeShuffle(passages).slice(0, 10).map((coin) => ({ ...coin, collected: false }));
+}
+
+function resizeMaze() {
+  const rect = mazeCanvas.getBoundingClientRect();
+  if (!rect.width || !rect.height) return;
+  const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+  mazeCanvas.width = Math.round(rect.width * dpr);
+  mazeCanvas.height = Math.round(rect.height * dpr);
+  mazeCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  if (mazeRunning) drawMaze();
+}
+
+function startMaze() {
+  mazeScreen.classList.remove("hidden");
+  resizeMaze();
+  createMaze();
+  mazePlayer = { x: 1.5, y: 1.5, angle: 0, pitch: 0 };
+  mazeCollected = 0;
+  mazeInput.x = 0;
+  mazeInput.y = 0;
+  mazeKeys.clear();
+  mazeComplete.classList.add("hidden");
+  mazeMessage.textContent = `Find ${MAZE_REQUIRED_COINS} coins to unlock the exit door`;
+  mazeCoinCount.textContent = `0 / ${MAZE_REQUIRED_COINS}`;
+  resetMazeJoystick();
+  mazeRunning = true;
+  mazeLastTime = performance.now();
+  mazeAnimationId = requestAnimationFrame(mazeLoop);
+}
+
+function stopMaze() {
+  mazeRunning = false;
+  cancelAnimationFrame(mazeAnimationId);
+  mazeKeys.clear();
+  mazeLookPointer = null;
+  mazeJoystickPointer = null;
+  mazeInput.x = 0;
+  mazeInput.y = 0;
+  resetMazeJoystick();
+}
+
+function mazeCell(x, y) {
+  if (x < 0 || y < 0 || x >= MAZE_SIZE || y >= MAZE_SIZE) return 1;
+  return mazeMap[y][x];
+}
+
+function mazeCanWalk(x, y) {
+  const cell = mazeCell(Math.floor(x), Math.floor(y));
+  return cell === 0 || (cell === 2 && mazeCollected >= MAZE_REQUIRED_COINS);
+}
+
+function collectMazeCoins() {
+  for (const coin of mazeCoins) {
+    if (coin.collected || Math.hypot(coin.x - mazePlayer.x, coin.y - mazePlayer.y) > 0.34) continue;
+    coin.collected = true;
+    mazeCollected += 1;
+    changePitCoins(1);
+    mazeCoinCount.textContent = `${Math.min(mazeCollected, MAZE_REQUIRED_COINS)} / ${MAZE_REQUIRED_COINS}`;
+    if (mazeCollected >= MAZE_REQUIRED_COINS) {
+      mazeMessage.textContent = "The exit is open. Find the glowing door.";
+    }
+  }
+}
+
+function updateMaze(dt) {
+  const forward = Math.max(-1, Math.min(1,
+    -mazeInput.y + Number(mazeKeys.has("w") || mazeKeys.has("arrowup")) -
+      Number(mazeKeys.has("s") || mazeKeys.has("arrowdown"))));
+  const strafe = Math.max(-1, Math.min(1,
+    mazeInput.x + Number(mazeKeys.has("d")) - Number(mazeKeys.has("a"))));
+  if (mazeKeys.has("arrowleft")) mazePlayer.angle -= dt * 1.9;
+  if (mazeKeys.has("arrowright")) mazePlayer.angle += dt * 1.9;
+
+  const magnitude = Math.hypot(forward, strafe);
+  if (magnitude > 0.08) {
+    const speed = 2.45 * Math.min(1, magnitude);
+    const moveX = (Math.cos(mazePlayer.angle) * forward - Math.sin(mazePlayer.angle) * strafe) * speed * dt;
+    const moveY = (Math.sin(mazePlayer.angle) * forward + Math.cos(mazePlayer.angle) * strafe) * speed * dt;
+    const radius = 0.2;
+    if (mazeCanWalk(mazePlayer.x + moveX + Math.sign(moveX) * radius, mazePlayer.y)) mazePlayer.x += moveX;
+    if (mazeCanWalk(mazePlayer.x, mazePlayer.y + moveY + Math.sign(moveY) * radius)) mazePlayer.y += moveY;
+    collectMazeCoins();
+  }
+
+  const exitX = MAZE_SIZE - 1.5;
+  const exitY = MAZE_SIZE - 1.5;
+  if (mazeCollected >= MAZE_REQUIRED_COINS &&
+      Math.hypot(mazePlayer.x - exitX, mazePlayer.y - exitY) < 0.42) {
+    mazeRunning = false;
+    document.getElementById("mazeCompleteMessage").textContent =
+      `You escaped with ${mazeCollected} coins. You also earned ${mazeCollected} Pit Coins.`;
+    mazeComplete.classList.remove("hidden");
+  } else if (mazeCollected < MAZE_REQUIRED_COINS &&
+      Math.hypot(mazePlayer.x - exitX, mazePlayer.y - exitY) < 1.1) {
+    setMazeMessage(`The exit is sealed. ${MAZE_REQUIRED_COINS - mazeCollected} more coins needed.`);
+  } else if (mazeCollected < MAZE_REQUIRED_COINS) {
+    setMazeMessage(`Find ${MAZE_REQUIRED_COINS - mazeCollected} more coins to unlock the exit door`);
+  }
+}
+
+function setMazeMessage(message) {
+  if (mazeMessage.textContent !== message) mazeMessage.textContent = message;
+}
+
+function drawMazeDoorStrip(x, columnWidth, wallTop, wallHeight, wallU, isExit, unlocked) {
+  const outerLeft = wallU > 0.1 && wallU < 0.9;
+  if (!outerLeft) return;
+  const shade = isExit ? (unlocked ? "#7a6335" : "#513a2c") : "#403126";
+  mazeCtx.fillStyle = shade;
+  mazeCtx.fillRect(x, wallTop, columnWidth, wallHeight);
+  if (wallU < 0.16 || wallU > 0.84) {
+    mazeCtx.fillStyle = "#211a16";
+  } else if (wallU < 0.22 || wallU > 0.78) {
+    mazeCtx.fillStyle = isExit ? "#8c603a" : "#67452d";
+  } else {
+    const grain = Math.sin(wallU * 130) * 7;
+    mazeCtx.fillStyle = isExit
+      ? `rgb(${unlocked ? 112 : 77}, ${75 + grain}, ${48 + grain * 0.5})`
+      : `rgb(${69 + grain}, ${47 + grain * 0.5}, 32)`;
+  }
+  mazeCtx.fillRect(x, wallTop + wallHeight * 0.04, columnWidth, wallHeight * 0.92);
+  const slat = Math.abs((wallU * 12) % 1);
+  if (slat < 0.1) {
+    mazeCtx.fillStyle = "rgba(12, 9, 8, 0.45)";
+    mazeCtx.fillRect(x, wallTop + wallHeight * 0.08, columnWidth, wallHeight * 0.84);
+  }
+  if (wallU > 0.72 && wallU < 0.75) {
+    mazeCtx.fillStyle = isExit && unlocked ? "#f5d477" : "#c29348";
+    mazeCtx.fillRect(x, wallTop + wallHeight * 0.52, columnWidth, Math.max(2, wallHeight * 0.035));
+  }
+  if (isExit && !unlocked && wallU > 0.42 && wallU < 0.58) {
+    mazeCtx.fillStyle = "rgba(155, 42, 30, 0.8)";
+    mazeCtx.fillRect(x, wallTop + wallHeight * 0.29, columnWidth, wallHeight * 0.04);
+    mazeCtx.fillRect(x, wallTop + wallHeight * 0.29, columnWidth, wallHeight * 0.16);
+  }
+}
+
+function drawMazeCoinSprites(width, height, horizon, depthBuffer, resolution) {
+  const dirX = Math.cos(mazePlayer.angle);
+  const dirY = Math.sin(mazePlayer.angle);
+  const planeX = -dirY * 0.72;
+  const planeY = dirX * 0.72;
+  const inverseDeterminant = 1 / (planeX * dirY - dirX * planeY);
+  const visibleCoins = mazeCoins
+    .filter((coin) => !coin.collected)
+    .map((coin) => ({ coin, distance: Math.hypot(coin.x - mazePlayer.x, coin.y - mazePlayer.y) }))
+    .filter(({ distance }) => distance < 10)
+    .sort((a, b) => b.distance - a.distance);
+
+  for (const { coin } of visibleCoins) {
+    const relativeX = coin.x - mazePlayer.x;
+    const relativeY = coin.y - mazePlayer.y;
+    const transformX = inverseDeterminant * (dirY * relativeX - dirX * relativeY);
+    const transformY = inverseDeterminant * (-planeY * relativeX + planeX * relativeY);
+    if (transformY <= 0.08) continue;
+    const screenX = Math.floor((width / 2) * (1 + transformX / transformY));
+    if (screenX < 0 || screenX >= width) continue;
+    const column = Math.min(resolution - 1, Math.max(0, Math.floor(screenX / width * resolution)));
+    if (depthBuffer[column] < transformY) continue;
+
+    const size = Math.min(height * 0.3, height / transformY * 0.25);
+    const centerY = horizon + height / transformY * 0.18;
+    mazeCtx.save();
+    mazeCtx.shadowColor = "#f5bd3f";
+    mazeCtx.shadowBlur = Math.min(18, size * 0.65);
+    mazeCtx.fillStyle = "#f4c754";
+    mazeCtx.beginPath();
+    mazeCtx.ellipse(screenX, centerY, Math.max(2, size * 0.31), Math.max(3, size * 0.43), 0.2, 0, Math.PI * 2);
+    mazeCtx.fill();
+    mazeCtx.shadowBlur = 0;
+    mazeCtx.strokeStyle = "#fff2a1";
+    mazeCtx.lineWidth = Math.max(1, size * 0.055);
+    mazeCtx.beginPath();
+    mazeCtx.ellipse(screenX, centerY, Math.max(1, size * 0.19), Math.max(2, size * 0.31), 0.2, 0, Math.PI * 2);
+    mazeCtx.stroke();
+    mazeCtx.restore();
+  }
+}
+
+function drawMaze() {
+  const width = mazeCanvas.clientWidth;
+  const height = mazeCanvas.clientHeight;
+  if (!width || !height) return;
+
+  const resolution = Math.min(360, Math.max(180, Math.floor(width * 0.8)));
+  const horizon = height * 0.49 + mazePlayer.pitch * height;
+  const ceiling = mazeCtx.createLinearGradient(0, 0, 0, horizon);
+  ceiling.addColorStop(0, "#05070a");
+  ceiling.addColorStop(1, "#161613");
+  mazeCtx.fillStyle = ceiling;
+  mazeCtx.fillRect(0, 0, width, horizon);
+  const floor = mazeCtx.createLinearGradient(0, horizon, 0, height);
+  floor.addColorStop(0, "#25231d");
+  floor.addColorStop(0.35, "#161612");
+  floor.addColorStop(1, "#080909");
+  mazeCtx.fillStyle = floor;
+  mazeCtx.fillRect(0, horizon, width, height - horizon);
+
+  const dirX = Math.cos(mazePlayer.angle);
+  const dirY = Math.sin(mazePlayer.angle);
+  const planeX = -dirY * 0.72;
+  const planeY = dirX * 0.72;
+  const depthBuffer = new Float32Array(resolution);
+
+  for (let column = 0; column < resolution; column += 1) {
+    const cameraX = 2 * column / resolution - 1;
+    const rayX = dirX + planeX * cameraX;
+    const rayY = dirY + planeY * cameraX;
+    let mapX = Math.floor(mazePlayer.x);
+    let mapY = Math.floor(mazePlayer.y);
+    const deltaX = Math.abs(1 / (rayX || 0.00001));
+    const deltaY = Math.abs(1 / (rayY || 0.00001));
+    const stepX = rayX < 0 ? -1 : 1;
+    const stepY = rayY < 0 ? -1 : 1;
+    let sideX = (rayX < 0 ? mazePlayer.x - mapX : mapX + 1 - mazePlayer.x) * deltaX;
+    let sideY = (rayY < 0 ? mazePlayer.y - mapY : mapY + 1 - mazePlayer.y) * deltaY;
+    let side = 0;
+    let cell = 0;
+    let steps = 0;
+    while (steps++ < 64) {
+      if (sideX < sideY) {
+        sideX += deltaX;
+        mapX += stepX;
+        side = 0;
+      } else {
+        sideY += deltaY;
+        mapY += stepY;
+        side = 1;
+      }
+      cell = mazeCell(mapX, mapY);
+      if (cell > 0 && !(cell === 2 && mazeCollected >= MAZE_REQUIRED_COINS)) break;
+    }
+
+    let distance = side === 0 ? sideX - deltaX : sideY - deltaY;
+    distance = Math.max(0.08, distance);
+    depthBuffer[column] = distance;
+    let wallU = side === 0
+      ? mazePlayer.y + distance * rayY
+      : mazePlayer.x + distance * rayX;
+    wallU -= Math.floor(wallU);
+    if ((side === 0 && rayX > 0) || (side === 1 && rayY < 0)) wallU = 1 - wallU;
+
+    const wallHeight = Math.min(height * 3, height / distance);
+    const wallTop = horizon - wallHeight / 2;
+    const wallBottom = horizon + wallHeight / 2;
+    const worldWall = mazeCell(mapX, mapY);
+    const shade = Math.max(0.18, 1 / (1 + distance * 0.24)) * (side ? 0.74 : 1);
+    const stone = Math.sin(wallU * 84) > 0.92 ? 0.78 : 1;
+    const brightness = Math.round(shade * stone * 100);
+    const screenX = column * width / resolution;
+    const columnWidth = width / resolution + 1;
+
+    if (worldWall === 2 || worldWall === 3) {
+      mazeCtx.save();
+      mazeCtx.globalAlpha = shade;
+      drawMazeDoorStrip(screenX, columnWidth, wallTop, wallHeight, wallU, worldWall === 2,
+        mazeCollected >= MAZE_REQUIRED_COINS);
+      mazeCtx.restore();
+    } else {
+      mazeCtx.fillStyle = `rgb(${Math.round(brightness * 0.77)}, ${Math.round(brightness * 0.79)}, ${Math.round(brightness * 0.75)})`;
+      mazeCtx.fillRect(screenX, wallTop, columnWidth, wallHeight);
+      const mortar = Math.abs((wallU * 5 + Math.floor(mapY / 2) % 2 * 0.5) % 1 - 0.5);
+      if (mortar < 0.035) {
+        mazeCtx.fillStyle = `rgba(8, 9, 9, ${0.22 + (1 - shade) * 0.35})`;
+        mazeCtx.fillRect(screenX, wallTop, columnWidth, wallHeight);
+      }
+      if (wallU > 0.28 && wallU < 0.31) {
+        mazeCtx.fillStyle = `rgba(4, 5, 6, ${0.18 + (1 - shade) * 0.35})`;
+        mazeCtx.fillRect(screenX, wallTop + wallHeight * 0.2, columnWidth, wallHeight * 0.42);
+      }
+    }
+  }
+
+  drawMazeCoinSprites(width, height, horizon, depthBuffer, resolution);
+
+  const lightX = width * (0.5 - Math.sin(mazePlayer.angle) * 0.05);
+  const light = mazeCtx.createRadialGradient(lightX, height * 0.55, height * 0.02, lightX, height * 0.55, width * 0.66);
+  light.addColorStop(0, "rgba(211, 165, 91, 0.11)");
+  light.addColorStop(0.42, "rgba(127, 105, 71, 0.045)");
+  light.addColorStop(1, "rgba(0, 0, 0, 0.64)");
+  mazeCtx.fillStyle = light;
+  mazeCtx.fillRect(0, 0, width, height);
+  const vignette = mazeCtx.createRadialGradient(width / 2, height * 0.52, height * 0.12, width / 2, height * 0.52, Math.max(width, height) * 0.72);
+  vignette.addColorStop(0, "rgba(0, 0, 0, 0)");
+  vignette.addColorStop(1, "rgba(0, 0, 0, 0.68)");
+  mazeCtx.fillStyle = vignette;
+  mazeCtx.fillRect(0, 0, width, height);
+}
+
+function mazeLoop(time) {
+  if (!mazeRunning) return;
+  const dt = Math.min(0.04, (time - mazeLastTime) / 1000);
+  mazeLastTime = time;
+  updateMaze(dt);
+  drawMaze();
+  if (mazeRunning) mazeAnimationId = requestAnimationFrame(mazeLoop);
+}
+
+function resetMazeJoystick() {
+  mazeJoystickKnob.style.left = "50%";
+  mazeJoystickKnob.style.top = "50%";
+}
+
+function updateMazeJoystick(event) {
+  const rect = mazeJoystick.getBoundingClientRect();
+  const centerX = rect.left + rect.width / 2;
+  const centerY = rect.top + rect.height / 2;
+  const limit = rect.width * 0.32;
+  const deltaX = event.clientX - centerX;
+  const deltaY = event.clientY - centerY;
+  const distance = Math.hypot(deltaX, deltaY);
+  const scale = distance > limit ? limit / distance : 1;
+  const x = deltaX * scale;
+  const y = deltaY * scale;
+  mazeInput.x = x / limit;
+  mazeInput.y = y / limit;
+  mazeJoystickKnob.style.left = `calc(50% + ${x}px)`;
+  mazeJoystickKnob.style.top = `calc(50% + ${y}px)`;
+}
+
+mazeJoystick.addEventListener("pointerdown", (event) => {
+  event.preventDefault();
+  mazeJoystickPointer = event.pointerId;
+  mazeJoystick.setPointerCapture(event.pointerId);
+  updateMazeJoystick(event);
+});
+mazeJoystick.addEventListener("pointermove", (event) => {
+  if (event.pointerId === mazeJoystickPointer) updateMazeJoystick(event);
+});
+for (const eventName of ["pointerup", "pointercancel", "lostpointercapture"]) {
+  mazeJoystick.addEventListener(eventName, () => {
+    mazeJoystickPointer = null;
+    mazeInput.x = 0;
+    mazeInput.y = 0;
+    resetMazeJoystick();
+  });
+}
+
+mazeCanvas.addEventListener("pointerdown", (event) => {
+  mazeLookPointer = event.pointerId;
+  mazeLookLast = { x: event.clientX, y: event.clientY };
+  mazeCanvas.setPointerCapture(event.pointerId);
+});
+mazeCanvas.addEventListener("pointermove", (event) => {
+  if (event.pointerId !== mazeLookPointer || !mazeLookLast) return;
+  const deltaX = event.clientX - mazeLookLast.x;
+  const deltaY = event.clientY - mazeLookLast.y;
+  mazePlayer.angle += deltaX * 0.006;
+  mazePlayer.pitch = Math.max(-0.09, Math.min(0.09, mazePlayer.pitch - deltaY / mazeCanvas.clientHeight * 0.18));
+  mazeLookLast = { x: event.clientX, y: event.clientY };
+});
+for (const eventName of ["pointerup", "pointercancel", "lostpointercapture"]) {
+  mazeCanvas.addEventListener(eventName, () => {
+    mazeLookPointer = null;
+    mazeLookLast = null;
+  });
+}
+
+window.addEventListener("keydown", (event) => {
+  if (!mazeRunning) return;
+  const key = event.key.toLowerCase();
+  if (["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright"].includes(key)) {
+    event.preventDefault();
+    mazeKeys.add(key);
+  }
+});
+window.addEventListener("keyup", (event) => mazeKeys.delete(event.key.toLowerCase()));
+window.addEventListener("blur", () => {
+  mazeKeys.clear();
+  mazeInput.x = 0;
+  mazeInput.y = 0;
+  resetMazeJoystick();
+});
+
+document.getElementById("mazeCard").addEventListener("click", startMaze);
+document.getElementById("mazeHomeButton").addEventListener("click", () => {
+  stopMaze();
+  mazeComplete.classList.add("hidden");
+  mazeScreen.classList.add("hidden");
+  homeScreen.classList.remove("hidden");
+});
+document.getElementById("mazeReplayButton").addEventListener("click", startMaze);
+document.getElementById("mazeExitButton").addEventListener("click", () => {
+  mazeComplete.classList.add("hidden");
+  document.getElementById("mazeHomeButton").click();
+});
+window.addEventListener("resize", () => {
+  if (!mazeScreen.classList.contains("hidden")) resizeMaze();
+});

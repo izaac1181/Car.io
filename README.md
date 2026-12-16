@@ -1,9 +1,11 @@
 # Car.io
 
-A small browser arcade with Drive Fast, Tetris, Block Blast, Classic Snake, Angry Birds, Jumper, and Slicks '80.
+A small browser arcade with Drive Fast, Tetris, Block Blast, Classic Snake, Angry Birds, Jumper, Slicks '80, and Maze of Doom.
 
 Jumper is a 100-level platform game. Every level has moving platforms, paired portals, and collectible Pit Coins. Reach each door using the on-screen left, right, and jump controls, or use the arrow keys / A and D to move and Space / Up to jump. Spend the shared Pit Coin balance in the Jumper shop to unlock characters with improved movement or jumps.
 
 Drive Fast and Jumper both award Pit Coins, which can be spent in the car garage or Jumper shop. Existing coin balances are carried over automatically.
 
 Slicks '80 is a three-lap retro racer with 20 selectable circuits that increase in difficulty. Its tracks are extra-wide and rival cars are slower for an easier race. Left / Right or A / D rotate the car to steer; Up / W accelerates and Down / S brakes. Earn 15, 10, or 5 shared Pit Coins for 1st, 2nd, or 3rd place; 4th place earns none. Spend coins in the Slicks car shop to unlock faster cars with improved grip.
+
+Maze of Doom is a spooky first-person maze. Move with the on-screen joystick, drag to look around, and collect six coins to open the exit; each coin adds one shared Pit Coin. On desktop, use W / A / S / D to move and drag with the mouse to look.
