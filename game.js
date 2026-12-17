@@ -3772,8 +3772,11 @@ const mazeShop = document.getElementById("mazeShop");
 const mazeShopItems = document.getElementById("mazeShopItems");
 const mazeGameOver = document.getElementById("mazeGameOver");
 const mazeAttackButton = document.getElementById("mazeAttackButton");
+const mazeLightsOutPrompt = document.getElementById("mazeLightsOutPrompt");
+const mazeLightsOutCountdown = document.getElementById("mazeLightsOutCountdown");
 const MAZE_SIZE = 17;
 const MAZE_ITEM_PRICES = { flashlight: 8, gun: 18, ammo: 4, knife: 6, medkit: 10 };
+const MAZE_MONSTER_TYPES = ["stalker", "crawler", "wailer"];
 const mazeInput = { x: 0, y: 0 };
 const mazeKeys = new Set();
 const mazeChunks = new Map();
@@ -3785,6 +3788,10 @@ let mazeRunning = false;
 let mazeShopWasRunning = false;
 let mazeAttackCooldown = 0;
 let mazeAttackFlash = 0;
+let mazeLightsOutCooldown = 0;
+let mazeLightsOutTime = 0;
+let mazeLightsOutActive = false;
+let mazeHunterSpawned = false;
 let mazeLastTime = 0;
 let mazeAnimationId = 0;
 let mazeLookPointer = null;
@@ -3901,12 +3908,13 @@ function createMazeChunk(chunkX, chunkY) {
     .map(({ x, y }) => ({
       x: chunkX * MAZE_SIZE + x,
       y: chunkY * MAZE_SIZE + y,
+      type: MAZE_MONSTER_TYPES[Math.floor(Math.random() * MAZE_MONSTER_TYPES.length)],
       health: 2,
       attackTimer: 0.6,
       pathTimer: 0,
       path: [],
     }));
-  return { map, coins, monsters };
+  return { chunkX, chunkY, map, coins, monsters };
 }
 
 function ensureMazeChunk(chunkX, chunkY) {
@@ -3974,6 +3982,12 @@ function startMaze() {
   mazeCollected = 0;
   mazeHealth = 100;
   mazeAttackCooldown = 0;
+  mazeLightsOutCooldown = 18 + Math.random() * 22;
+  mazeLightsOutTime = 0;
+  mazeLightsOutActive = false;
+  mazeHunterSpawned = false;
+  mazeLightsOutPrompt.classList.add("hidden");
+  mazeScreen.classList.remove("lights-out");
   updateMazeHealth();
   ensureMazeChunksAroundPlayer();
   resizeMaze();
@@ -4104,8 +4118,8 @@ function updateMazeMonsters(dt) {
     monster.attackTimer -= dt;
     if (distance < 0.7) {
       if (monster.attackTimer <= 0) {
-        damageMazePlayer(10);
-        monster.attackTimer = 1.1;
+        damageMazePlayer(monster.isHunter ? 24 : 10);
+        monster.attackTimer = monster.isHunter ? 0.55 : 1.1;
       }
       continue;
     }
@@ -4122,7 +4136,8 @@ function updateMazeMonsters(dt) {
       monster.path.shift();
       continue;
     }
-    const step = Math.min(targetDistance, 0.72 * dt);
+    const speed = monster.isHunter ? 3.35 : monster.type === "crawler" ? 0.9 : 0.72;
+    const step = Math.min(targetDistance, speed * dt);
     const moveX = (target.x - monster.x) / targetDistance * step;
     const moveY = (target.y - monster.y) / targetDistance * step;
     if (mazeCanWalk(monster.x + moveX, monster.y)) monster.x += moveX;
@@ -4133,6 +4148,7 @@ function updateMazeMonsters(dt) {
 function updateMaze(dt) {
   mazeAttackCooldown = Math.max(0, mazeAttackCooldown - dt);
   mazeAttackFlash = Math.max(0, mazeAttackFlash - dt);
+  updateMazeLightsOut(dt);
   const forward = Math.max(-1, Math.min(1,
     -mazeInput.y + Number(mazeKeys.has("w") || mazeKeys.has("arrowup")) -
       Number(mazeKeys.has("s") || mazeKeys.has("arrowdown"))));
@@ -4154,6 +4170,64 @@ function updateMaze(dt) {
 
   ensureMazeChunksAroundPlayer();
   updateMazeMonsters(dt);
+}
+
+function spawnMazeHunter() {
+  const playerChunkX = Math.floor(mazePlayer.x / MAZE_SIZE);
+  const playerChunkY = Math.floor(mazePlayer.y / MAZE_SIZE);
+  const currentChunk = ensureMazeChunk(playerChunkX, playerChunkY);
+  const candidates = [];
+  for (let y = 1; y < MAZE_SIZE - 1; y += 1) {
+    for (let x = 1; x < MAZE_SIZE - 1; x += 1) {
+      if (currentChunk.map[y][x] !== 0) continue;
+      const worldX = playerChunkX * MAZE_SIZE + x + 0.5;
+      const worldY = playerChunkY * MAZE_SIZE + y + 0.5;
+      const distance = Math.hypot(worldX - mazePlayer.x, worldY - mazePlayer.y);
+      if (distance > 6) candidates.push({ x: worldX, y: worldY, distance });
+    }
+  }
+  const spawn = candidates[Math.floor(Math.random() * candidates.length)];
+  if (!spawn) return;
+  currentChunk.monsters.push({
+    x: spawn.x,
+    y: spawn.y,
+    type: "hunter",
+    isHunter: true,
+    health: Infinity,
+    attackTimer: 0.4,
+    pathTimer: 0,
+    path: [],
+  });
+  mazeHunterSpawned = true;
+  mazeScreen.classList.remove("lights-out");
+  mazeLightsOutPrompt.classList.add("hidden");
+  setMazeMessage("Something is hunting you · Run");
+}
+
+function updateMazeLightsOut(dt) {
+  if (mazeHunterSpawned) return;
+  if (!mazeLightsOutActive) {
+    mazeLightsOutCooldown -= dt;
+    if (mazeLightsOutCooldown > 0) return;
+    mazeLightsOutActive = true;
+    mazeLightsOutTime = 3;
+    mazeLightsOutPrompt.classList.remove("hidden");
+    mazeScreen.classList.add("lights-out");
+  }
+
+  mazeLightsOutTime -= dt;
+  mazeLightsOutCountdown.textContent = String(Math.max(0, Math.ceil(mazeLightsOutTime)));
+  if (mazeLightsOutTime > 0) return;
+
+  mazeLightsOutActive = false;
+  mazeLightsOutPrompt.classList.add("hidden");
+  mazeScreen.classList.remove("lights-out");
+  if (mazeInventory.flashlightOn) {
+    spawnMazeHunter();
+  } else {
+    mazeLightsOutCooldown = 32 + Math.random() * 30;
+    setMazeMessage("You stayed in the dark · Keep moving");
+  }
 }
 
 function setMazeMessage(message) {
@@ -4307,6 +4381,10 @@ function attackMazeMonster() {
 
   if (!targetMonster) {
     setMazeMessage(weapon === "gun" ? "Shot fired · No monster in your sights" : "Knife missed · Get closer and aim");
+    return;
+  }
+  if (targetMonster.isHunter) {
+    setMazeMessage("It cannot be killed · Run");
     return;
   }
   targetMonster.health -= 1;
@@ -4464,35 +4542,84 @@ function drawMazeMonsterSprites(width, height, horizon, depthBuffer, resolution)
     const column = Math.min(resolution - 1, Math.max(0, Math.floor(screenX / width * resolution)));
     if (depthBuffer[column] < transformY) continue;
 
-    const size = Math.min(height * 0.58, height / transformY * 0.62);
+    const sizeScale = monster.type === "crawler" ? 0.72 : monster.isHunter ? 1.15 : 1;
+    const size = Math.min(height * 0.68, height / transformY * 0.68) * sizeScale;
     const centerY = horizon + height / transformY * 0.18;
     mazeCtx.save();
-    mazeCtx.shadowColor = "#d93127";
-    mazeCtx.shadowBlur = Math.min(20, size * 0.14);
-    mazeCtx.fillStyle = "#342c29";
+    mazeCtx.shadowColor = monster.isHunter ? "#ff1428" : "#8c171a";
+    mazeCtx.shadowBlur = Math.min(26, size * (monster.isHunter ? 0.22 : 0.12));
+    mazeCtx.fillStyle = monster.isHunter ? "#09080b" : "#171416";
     mazeCtx.beginPath();
-    mazeCtx.ellipse(screenX, centerY + size * 0.08, size * 0.27, size * 0.38, 0, 0, Math.PI * 2);
+    mazeCtx.ellipse(
+      screenX,
+      centerY + size * 0.08,
+      size * (monster.type === "crawler" ? 0.42 : 0.31),
+      size * (monster.type === "crawler" ? 0.2 : 0.4),
+      monster.type === "crawler" ? -0.08 : 0,
+      0,
+      Math.PI * 2,
+    );
     mazeCtx.fill();
     mazeCtx.shadowBlur = 0;
-    mazeCtx.fillStyle = "#473b35";
+    mazeCtx.strokeStyle = monster.isHunter ? "#0b090d" : "#1d191b";
+    mazeCtx.lineWidth = Math.max(2, size * 0.055);
+    mazeCtx.lineCap = "round";
     mazeCtx.beginPath();
-    mazeCtx.arc(screenX, centerY - size * 0.2, size * 0.2, 0, Math.PI * 2);
-    mazeCtx.fill();
+    if (monster.type === "crawler") {
+      for (const side of [-1, 1]) {
+        for (let leg = 0; leg < 3; leg += 1) {
+          const startX = screenX + side * size * 0.22;
+          const startY = centerY + size * (0.12 + leg * 0.06);
+          mazeCtx.moveTo(startX, startY);
+          mazeCtx.lineTo(startX + side * size * (0.3 + leg * 0.04), startY + size * 0.12);
+          mazeCtx.lineTo(startX + side * size * (0.36 + leg * 0.04), startY + size * 0.2);
+        }
+      }
+    } else {
+      for (const side of [-1, 1]) {
+        mazeCtx.moveTo(screenX + side * size * 0.22, centerY - size * 0.08);
+        mazeCtx.lineTo(screenX + side * size * (monster.isHunter ? 0.53 : 0.44), centerY + size * 0.22);
+        mazeCtx.lineTo(screenX + side * size * 0.48, centerY + size * 0.34);
+      }
+    }
+    mazeCtx.stroke();
+    mazeCtx.fillStyle = monster.type === "wailer" ? "#282326" : "#211b1b";
     mazeCtx.beginPath();
-    mazeCtx.moveTo(screenX - size * 0.13, centerY - size * 0.31);
-    mazeCtx.lineTo(screenX - size * 0.2, centerY - size * 0.51);
-    mazeCtx.lineTo(screenX - size * 0.02, centerY - size * 0.35);
+    mazeCtx.ellipse(
+      screenX,
+      centerY - size * (monster.type === "crawler" ? 0.1 : 0.24),
+      size * (monster.type === "wailer" ? 0.15 : 0.19),
+      size * (monster.type === "wailer" ? 0.22 : 0.17),
+      0,
+      0,
+      Math.PI * 2,
+    );
     mazeCtx.fill();
+    mazeCtx.fillStyle = monster.isHunter ? "#ff172d" : monster.type === "wailer" ? "#e4d7c8" : "#f04436";
+    const eyeY = centerY - size * (monster.type === "crawler" ? 0.12 : 0.25);
+    const eyeX = monster.type === "wailer" ? size * 0.055 : size * 0.075;
+    mazeCtx.shadowColor = mazeCtx.fillStyle;
+    mazeCtx.shadowBlur = Math.min(20, size * 0.15);
     mazeCtx.beginPath();
-    mazeCtx.moveTo(screenX + size * 0.13, centerY - size * 0.31);
-    mazeCtx.lineTo(screenX + size * 0.2, centerY - size * 0.51);
-    mazeCtx.lineTo(screenX + size * 0.02, centerY - size * 0.35);
+    mazeCtx.ellipse(screenX - eyeX, eyeY, Math.max(1.5, size * 0.03), Math.max(2, size * 0.035), 0, 0, Math.PI * 2);
+    mazeCtx.ellipse(screenX + eyeX, eyeY, Math.max(1.5, size * 0.03), Math.max(2, size * 0.035), 0, 0, Math.PI * 2);
     mazeCtx.fill();
-    mazeCtx.fillStyle = "#f05442";
-    mazeCtx.beginPath();
-    mazeCtx.ellipse(screenX - size * 0.075, centerY - size * 0.2, Math.max(1.5, size * 0.028), Math.max(1.5, size * 0.022), 0, 0, Math.PI * 2);
-    mazeCtx.ellipse(screenX + size * 0.075, centerY - size * 0.2, Math.max(1.5, size * 0.028), Math.max(1.5, size * 0.022), 0, 0, Math.PI * 2);
-    mazeCtx.fill();
+    mazeCtx.shadowBlur = 0;
+    if (monster.type === "stalker" || monster.isHunter) {
+      mazeCtx.strokeStyle = monster.isHunter ? "#09080b" : "#211b1b";
+      mazeCtx.lineWidth = Math.max(2, size * 0.045);
+      mazeCtx.beginPath();
+      mazeCtx.moveTo(screenX - size * 0.1, eyeY - size * 0.08);
+      mazeCtx.lineTo(screenX - size * 0.2, eyeY - size * 0.3);
+      mazeCtx.moveTo(screenX + size * 0.1, eyeY - size * 0.08);
+      mazeCtx.lineTo(screenX + size * 0.2, eyeY - size * 0.3);
+      mazeCtx.stroke();
+    } else if (monster.type === "wailer") {
+      mazeCtx.fillStyle = "#080709";
+      mazeCtx.beginPath();
+      mazeCtx.ellipse(screenX, eyeY + size * 0.11, size * 0.045, size * 0.09, 0, 0, Math.PI * 2);
+      mazeCtx.fill();
+    }
     mazeCtx.restore();
   }
 }
@@ -4594,20 +4721,26 @@ function drawMaze() {
 
   const lightX = width * (0.5 - Math.sin(mazePlayer.angle) * 0.05);
   const flashlightOn = mazeInventory.flashlightOn;
-  const light = mazeCtx.createRadialGradient(
-    lightX, height * 0.55, height * 0.02,
-    lightX, height * 0.55, width * (flashlightOn ? 0.48 : 0.66),
+  const darkness = mazeCtx.createRadialGradient(
+    lightX, height * 0.55, height * (flashlightOn ? 0.04 : 0.02),
+    lightX, height * 0.55, Math.max(width, height) * 0.78,
   );
-  light.addColorStop(0, flashlightOn ? "rgba(244, 211, 145, 0.24)" : "rgba(211, 165, 91, 0.11)");
-  light.addColorStop(0.42, flashlightOn ? "rgba(190, 160, 108, 0.09)" : "rgba(127, 105, 71, 0.045)");
-  light.addColorStop(1, "rgba(0, 0, 0, 0.64)");
-  mazeCtx.fillStyle = light;
+  darkness.addColorStop(0, `rgba(0, 0, 0, ${flashlightOn ? 0.08 : 0.72})`);
+  darkness.addColorStop(0.3, `rgba(0, 0, 0, ${flashlightOn ? 0.38 : 0.84})`);
+  darkness.addColorStop(1, "rgba(0, 0, 0, 0.94)");
+  mazeCtx.fillStyle = darkness;
   mazeCtx.fillRect(0, 0, width, height);
-  const vignette = mazeCtx.createRadialGradient(width / 2, height * 0.52, height * 0.12, width / 2, height * 0.52, Math.max(width, height) * 0.72);
-  vignette.addColorStop(0, "rgba(0, 0, 0, 0)");
-  vignette.addColorStop(1, "rgba(0, 0, 0, 0.68)");
-  mazeCtx.fillStyle = vignette;
-  mazeCtx.fillRect(0, 0, width, height);
+  if (flashlightOn) {
+    const beam = mazeCtx.createRadialGradient(
+      lightX, height * 0.55, height * 0.02,
+      lightX, height * 0.55, width * 0.42,
+    );
+    beam.addColorStop(0, "rgba(244, 211, 145, 0.16)");
+    beam.addColorStop(0.45, "rgba(190, 160, 108, 0.06)");
+    beam.addColorStop(1, "rgba(0, 0, 0, 0)");
+    mazeCtx.fillStyle = beam;
+    mazeCtx.fillRect(0, 0, width, height);
+  }
 
   if (mazeAttackFlash > 0) {
     mazeCtx.fillStyle = `rgba(255, 202, 132, ${mazeAttackFlash * 1.8})`;
@@ -4753,6 +4886,13 @@ window.addEventListener("blur", () => {
 
 document.getElementById("mazeShopButton").addEventListener("click", openMazeShop);
 document.getElementById("mazeShopClose").addEventListener("click", closeMazeShop);
+document.getElementById("mazeLightsOutButton").addEventListener("click", () => {
+  if (!mazeLightsOutActive || !mazeInventory.flashlightOn) return;
+  mazeInventory.flashlightOn = false;
+  saveMazeInventory();
+  renderMazeShop();
+  setMazeMessage("Flashlight off · Stay in the dark");
+});
 mazeShopItems.addEventListener("click", (event) => {
   const button = event.target.closest("[data-maze-item]");
   if (button && !button.disabled) purchaseMazeItem(button.dataset.mazeItem);

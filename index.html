@@ -498,13 +498,18 @@
           </div>
         </div>
         <p id="mazeMessage" class="maze-message" aria-live="polite">Endless maze · Tap a door to open it</p>
+        <div id="mazeLightsOutPrompt" class="maze-lights-out hidden" role="alert">
+          <strong>Lights out...</strong>
+          <span>Turn off your flashlight before time runs out</span>
+          <button id="mazeLightsOutButton" type="button">Turn it off · <b id="mazeLightsOutCountdown">3</b></button>
+        </div>
         <span class="maze-crosshair" aria-hidden="true"></span>
         <div id="mazeJoystick" class="maze-joystick" role="application" aria-label="Movement joystick">
           <div id="mazeJoystickKnob" class="maze-joystick-knob"></div>
           <span class="maze-joystick-label">MOVE</span>
         </div>
         <button id="mazeAttackButton" class="maze-attack-button" type="button">Attack</button>
-        <p class="maze-hint">Drag to look · Attack with Space · Use med-kit with H</p>
+        <p class="maze-hint">Drag to look · F flashlight · Attack Space · Med-kit H</p>
         <section id="mazeShop" class="maze-shop hidden" aria-label="Maze of Doom supply shop">
           <div class="maze-shop-panel">
             <header class="maze-shop-header">
