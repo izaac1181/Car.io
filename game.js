@@ -81,6 +81,7 @@ const savedCoins = Number(
   localStorage.getItem("nightDriverCoins") ??
   0,
 );
+let devModeEnabled = false;
 
 const state = {
   running: false,
@@ -126,6 +127,7 @@ function updateCoinHud() {
 }
 
 function changePitCoins(amount) {
+  if (devModeEnabled) return;
   state.coins = Math.max(0, state.coins + amount);
   localStorage.setItem("nightDriverPitCoins", String(state.coins));
   updateCoinHud();
@@ -161,9 +163,34 @@ function scrollGameList(direction) {
   });
 }
 
+function populateDevLevelSelect(select, levelCount, currentIndex = 0) {
+  select.replaceChildren();
+  for (let index = 0; index < levelCount; index++) {
+    const option = document.createElement("option");
+    option.value = String(index);
+    option.textContent = `Level ${index + 1}`;
+    select.append(option);
+  }
+  select.value = String(currentIndex);
+}
+
+function enableDevMode() {
+  devModeEnabled = true;
+  state.coins = Infinity;
+  gameShell.classList.add("dev-mode");
+  populateDevLevelSelect(document.getElementById("birdsLevelSelect"), birdsLevels.length);
+  populateDevLevelSelect(document.getElementById("jumperLevelSelect"), JUMPER_LEVELS.length);
+  updateCoinHud();
+  renderGarage();
+  if (typeof renderJumperShop === "function") renderJumperShop();
+  if (typeof renderSlicksShop === "function") renderSlicksShop();
+  renderMazeShop();
+}
+
 codeForm.addEventListener("submit", (event) => {
   event.preventDefault();
-  if (accessCodeInput.value !== "1181159357") {
+  const isDevMode = accessCodeInput.value === "devmode";
+  if (!isDevMode && accessCodeInput.value !== "1181159357") {
     codeError.textContent = "That code isn't right. Try again.";
     accessCodeInput.value = "";
     accessCodeInput.setAttribute("aria-invalid", "true");
@@ -171,6 +198,7 @@ codeForm.addEventListener("submit", (event) => {
     return;
   }
 
+  if (isDevMode) enableDevMode();
   codeError.textContent = "";
   accessCodeInput.removeAttribute("aria-invalid");
   codeScreen.classList.add("hidden");
@@ -316,8 +344,10 @@ function update(dt) {
       Math.abs(player.x - coin.x) < player.width * 0.55 + coin.radius &&
       Math.abs(player.y - coin.y) < player.height * 0.45 + coin.radius
     ) {
-      state.coins += 1;
-      localStorage.setItem("nightDriverPitCoins", String(state.coins));
+      if (!devModeEnabled) {
+        state.coins += 1;
+        localStorage.setItem("nightDriverPitCoins", String(state.coins));
+      }
       updateCoinHud();
       renderGarage();
       return false;
@@ -1562,6 +1592,7 @@ const birdsGameOver = document.getElementById("birdsGameOver");
 const birdsFinalScore = document.getElementById("birdsFinalScore");
 const birdsResultLabel = document.getElementById("birdsResultLabel");
 const birdsReplayButton = document.getElementById("birdsReplay");
+const birdsLevelSelect = document.getElementById("birdsLevelSelect");
 
 const birdsLevels = [
   {
@@ -1731,6 +1762,7 @@ function startBirds(levelIndex = 0) {
   birdsWon = false;
   birdsScoreEl.textContent = "0";
   birdsLevelEl.textContent = `${birdsLevelIndex + 1} / ${birdsLevels.length}`;
+  birdsLevelSelect.value = String(birdsLevelIndex);
   birdsLeftEl.textContent = "3";
   birdsGameOver.classList.add("hidden");
   birdsScreen.classList.remove("hidden");
@@ -2193,6 +2225,9 @@ function birdsLoop(time) {
 }
 
 document.getElementById("angryBirdsCard").addEventListener("click", () => startBirds());
+birdsLevelSelect.addEventListener("change", () => {
+  if (devModeEnabled) startBirds(Number(birdsLevelSelect.value));
+});
 document.getElementById("birdsReplay").addEventListener("click", () => {
   if (!birdsWon) {
     startBirds(birdsLevelIndex);
@@ -2215,6 +2250,7 @@ const jumperScreen = document.getElementById("jumperScreen");
 const jumperCanvas = document.getElementById("jumperCanvas");
 const jumperCtx = jumperCanvas.getContext("2d");
 const jumperLevelEl = document.getElementById("jumperLevel");
+const jumperLevelSelect = document.getElementById("jumperLevelSelect");
 const jumperComplete = document.getElementById("jumperComplete");
 const jumperCompleteTitle = document.getElementById("jumperCompleteTitle");
 const jumperCompleteMessage = document.getElementById("jumperCompleteMessage");
@@ -2499,6 +2535,7 @@ function startJumper(levelIndex = jumperLevelIndex) {
   jumperControls.right = false;
   jumperShop.classList.add("hidden");
   jumperLevelEl.textContent = `${jumperLevelIndex + 1} / ${JUMPER_LEVELS.length}`;
+  jumperLevelSelect.value = String(jumperLevelIndex);
   jumperComplete.classList.add("hidden");
   jumperScreen.classList.remove("hidden");
   homeScreen.classList.add("hidden");
@@ -2876,6 +2913,9 @@ window.addEventListener("blur", () => {
 document.getElementById("jumperCard").addEventListener("click", () => {
   const unlocked = Number(localStorage.getItem("nightDriverJumperUnlocked") || 1);
   startJumper(Math.max(0, Math.min(unlocked, JUMPER_LEVELS.length) - 1));
+});
+jumperLevelSelect.addEventListener("change", () => {
+  if (devModeEnabled) startJumper(Number(jumperLevelSelect.value));
 });
 document.getElementById("jumperHomeButton").addEventListener("click", () => {
   jumperRunning = false;
