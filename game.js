@@ -3773,7 +3773,7 @@ const mazeShopItems = document.getElementById("mazeShopItems");
 const mazeGameOver = document.getElementById("mazeGameOver");
 const mazeAttackButton = document.getElementById("mazeAttackButton");
 const MAZE_SIZE = 17;
-const MAZE_ITEM_PRICES = { flashlight: 8, gun: 18, ammo: 4, knife: 6 };
+const MAZE_ITEM_PRICES = { flashlight: 8, gun: 18, ammo: 4, knife: 6, medkit: 10 };
 const mazeInput = { x: 0, y: 0 };
 const mazeKeys = new Set();
 const mazeChunks = new Map();
@@ -3794,7 +3794,7 @@ let mazeJoystickPointer = null;
 
 function loadMazeInventory() {
   const saved = localStorage.getItem("mazeOfDoomInventory");
-  if (!saved) return { flashlight: false, flashlightOn: false, gun: false, ammo: 0, knife: false, weapon: null };
+  if (!saved) return { flashlight: false, flashlightOn: false, gun: false, ammo: 0, knife: false, medkits: 0, weapon: null };
   try {
     const inventory = JSON.parse(saved);
     const flashlight = inventory.flashlight === true;
@@ -3806,13 +3806,14 @@ function loadMazeInventory() {
       gun,
       ammo: Number.isSafeInteger(inventory.ammo) ? Math.max(0, inventory.ammo) : 0,
       knife,
+      medkits: Number.isSafeInteger(inventory.medkits) ? Math.max(0, inventory.medkits) : 0,
       weapon: inventory.weapon === "gun" && gun || inventory.weapon === "knife" && knife
         ? inventory.weapon
         : null,
     };
   } catch (error) {
     console.error("Could not load Maze of Doom inventory:", error);
-    return { flashlight: false, flashlightOn: false, gun: false, ammo: 0, knife: false, weapon: null };
+    return { flashlight: false, flashlightOn: false, gun: false, ammo: 0, knife: false, medkits: 0, weapon: null };
   }
 }
 
@@ -4159,6 +4160,24 @@ function setMazeMessage(message) {
   if (mazeMessage.textContent !== message) mazeMessage.textContent = message;
 }
 
+function useMazeMedkit() {
+  if (mazeInventory.medkits <= 0) {
+    setMazeMessage("No med-kits carried · Buy one in the shop");
+    return false;
+  }
+  if (mazeHealth >= 100) {
+    setMazeMessage("Health is already full");
+    return false;
+  }
+  mazeInventory.medkits -= 1;
+  mazeHealth = Math.min(100, mazeHealth + 50);
+  updateMazeHealth();
+  saveMazeInventory();
+  renderMazeShop();
+  setMazeMessage(`Med-kit used · ${mazeHealth}% health`);
+  return true;
+}
+
 function renderMazeShop() {
   if (!mazeShopItems) return;
   for (const button of mazeShopItems.querySelectorAll("[data-maze-item]")) {
@@ -4177,11 +4196,16 @@ function renderMazeShop() {
     } else if (item === "ammo") {
       status.textContent = `+5 rounds · ${MAZE_ITEM_PRICES.ammo} coins · ${mazeInventory.ammo} left`;
       button.disabled = !mazeInventory.gun || state.coins < MAZE_ITEM_PRICES.ammo;
-    } else {
+    } else if (item === "knife") {
       status.textContent = mazeInventory.knife
         ? mazeInventory.weapon === "knife" ? "Equipped" : "Owned · equip"
         : `${MAZE_ITEM_PRICES.knife} Pit Coins`;
       button.disabled = !mazeInventory.knife && state.coins < MAZE_ITEM_PRICES.knife;
+    } else if (item === "medkit") {
+      status.textContent = mazeInventory.medkits > 0
+        ? `Use · +50 health · ${mazeInventory.medkits} left`
+        : `Restores 50 health · ${MAZE_ITEM_PRICES.medkit} coins`;
+      button.disabled = mazeInventory.medkits === 0 && state.coins < MAZE_ITEM_PRICES.medkit;
     }
   }
   mazeAttackButton.textContent = mazeInventory.weapon === "gun"
@@ -4199,6 +4223,8 @@ function purchaseMazeItem(item) {
   } else if (item === "knife" && mazeInventory.knife) {
     mazeInventory.weapon = "knife";
     setMazeMessage("Knife equipped · Get close to attack");
+  } else if (item === "medkit" && mazeInventory.medkits > 0) {
+    useMazeMedkit();
   } else {
     const price = MAZE_ITEM_PRICES[item];
     if (!price || state.coins < price) return;
@@ -4217,6 +4243,9 @@ function purchaseMazeItem(item) {
       mazeInventory.knife = true;
       mazeInventory.weapon = "knife";
       setMazeMessage("Knife purchased · Get close to attack");
+    } else if (item === "medkit") {
+      mazeInventory.medkits += 1;
+      setMazeMessage("Med-kit purchased · Use it to restore 50 health");
     } else {
       return;
     }
@@ -4707,6 +4736,8 @@ window.addEventListener("keydown", (event) => {
     saveMazeInventory();
     setMazeMessage("Gun equipped");
     renderMazeShop();
+  } else if ((key === "h" || key === "3") && mazeInventory.medkits > 0) {
+    useMazeMedkit();
   } else if (["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright"].includes(key)) {
     event.preventDefault();
     mazeKeys.add(key);
