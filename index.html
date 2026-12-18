@@ -423,12 +423,18 @@
         </header>
         <canvas id="slicksCanvas" aria-label="Slicks '80 oval-track race"></canvas>
         <div class="slicks-controls" aria-label="Racing controls">
-          <button id="slicksLeft" type="button" aria-label="Steer left">←</button>
+          <button id="slicksSteeringKnob" class="slicks-steering-knob" type="button" aria-label="Steering knob. Drag left or right to steer">
+            <span class="slicks-knob-wheel" aria-hidden="true">
+              <span class="slicks-knob-spoke"></span>
+              <span class="slicks-knob-spoke"></span>
+              <span class="slicks-knob-spoke"></span>
+              <span class="slicks-knob-center"></span>
+            </span>
+          </button>
           <button id="slicksGas" class="slicks-gas" type="button" aria-label="Accelerate">GAS ↑</button>
           <button id="slicksBrake" type="button" aria-label="Brake">BRAKE</button>
-          <button id="slicksRight" type="button" aria-label="Steer right">→</button>
         </div>
-        <p class="slicks-hint">← → / A D steer · ↑ / W accelerate · ↓ / S brake · avoid oil</p>
+        <p class="slicks-hint">Drag wheel / A D steer · ↑ / W accelerate · ↓ / S brake · avoid oil</p>
         <div id="slicksResults" class="slicks-results hidden">
           <p class="eyebrow">Race finished</p>
           <h2 id="slicksResultTitle">You won!</h2>
