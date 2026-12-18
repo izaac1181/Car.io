@@ -126,6 +126,33 @@ canvas {
   background: #c83225;
 }
 
+.audio-toggle {
+  position: absolute;
+  z-index: 12;
+  top: max(68px, calc(env(safe-area-inset-top) + 52px));
+  right: 14px;
+  min-width: 82px;
+  height: 34px;
+  padding: 0 11px;
+  border: 1px solid rgba(255,255,255,0.2);
+  border-radius: 999px;
+  color: #fff3c9;
+  background: rgba(23,29,41,0.92);
+  box-shadow: 0 5px 16px rgba(0,0,0,0.28);
+  font: inherit;
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.audio-toggle[aria-pressed="true"] {
+  color: #a4adbb;
+  border-color: rgba(255,255,255,0.12);
+  background: rgba(13,16,23,0.92);
+}
+
 .overlay {
   position: absolute;
   z-index: 5;

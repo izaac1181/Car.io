@@ -19,6 +19,74 @@ const carBenefitEl = document.getElementById("carBenefit");
 const carActionButton = document.getElementById("carAction");
 const gameShell = document.querySelector(".game-shell");
 const brakeButton = document.getElementById("brakeButton");
+const audioToggle = document.getElementById("audioToggle");
+const soundProfiles = {
+  start: { notes: [523, 659, 784], duration: 0.16, spacing: 0.055, volume: 0.065 },
+  ui: { notes: [660], duration: 0.07, volume: 0.035 },
+  move: { notes: [390], duration: 0.045, volume: 0.025 },
+  rotate: { notes: [500, 720], duration: 0.08, spacing: 0.035, volume: 0.035 },
+  place: { notes: [300, 410], duration: 0.09, spacing: 0.025, waveform: "triangle", volume: 0.045 },
+  clear: { notes: [660, 880, 1100], duration: 0.19, spacing: 0.045, volume: 0.055 },
+  coin: { notes: [880, 1175], duration: 0.12, spacing: 0.04, volume: 0.05 },
+  launch: { notes: [280, 560], duration: 0.13, spacing: 0.04, waveform: "triangle", volume: 0.055 },
+  impact: { notes: [145, 95], duration: 0.16, spacing: 0.025, waveform: "triangle", volume: 0.065, pitchEnd: 0.62 },
+  jump: { notes: [420, 660], duration: 0.14, spacing: 0.04, volume: 0.045 },
+  portal: { notes: [440, 660, 990], duration: 0.2, spacing: 0.035, volume: 0.04 },
+  attack: { notes: [175, 120], duration: 0.09, spacing: 0.025, waveform: "square", volume: 0.04, pitchEnd: 0.72 },
+  damage: { notes: [220, 165], duration: 0.22, spacing: 0.035, waveform: "triangle", volume: 0.06, pitchEnd: 0.65 },
+  warning: { notes: [740, 520], duration: 0.18, spacing: 0.11, volume: 0.035 },
+  win: { notes: [523, 659, 784, 1047], duration: 0.23, spacing: 0.065, volume: 0.06 },
+  lose: { notes: [392, 294, 196], duration: 0.25, spacing: 0.08, waveform: "triangle", volume: 0.055, pitchEnd: 0.7 },
+};
+let audioMuted = localStorage.getItem("nightDriverAudioMuted") === "true";
+let audioContext = null;
+
+function updateAudioToggle() {
+  audioToggle.textContent = audioMuted ? "SOUND OFF" : "SOUND ON";
+  audioToggle.setAttribute("aria-label", audioMuted ? "Unmute game audio" : "Mute game audio");
+  audioToggle.setAttribute("aria-pressed", String(audioMuted));
+}
+
+function playSound(name) {
+  if (audioMuted) return;
+  const profile = soundProfiles[name];
+  if (!profile) return;
+  const AudioContextType = window.AudioContext || window.webkitAudioContext;
+  if (!AudioContextType) return;
+  if (!audioContext) audioContext = new AudioContextType();
+  if (audioContext.state === "suspended") {
+    audioContext.resume().catch((error) => console.warn("Unable to resume game audio:", error));
+  }
+
+  const now = audioContext.currentTime;
+  profile.notes.forEach((frequency, index) => {
+    const startAt = now + index * (profile.spacing || 0);
+    const endAt = startAt + profile.duration;
+    const oscillator = audioContext.createOscillator();
+    const volume = audioContext.createGain();
+    oscillator.type = profile.waveform || "sine";
+    oscillator.frequency.setValueAtTime(frequency, startAt);
+    oscillator.frequency.exponentialRampToValueAtTime(
+      Math.max(35, frequency * (profile.pitchEnd || 0.82)),
+      endAt,
+    );
+    volume.gain.setValueAtTime(0.0001, startAt);
+    volume.gain.linearRampToValueAtTime(profile.volume, startAt + Math.min(0.012, profile.duration / 3));
+    volume.gain.exponentialRampToValueAtTime(0.0001, endAt);
+    oscillator.connect(volume);
+    volume.connect(audioContext.destination);
+    oscillator.start(startAt);
+    oscillator.stop(endAt + 0.01);
+  });
+}
+
+audioToggle.addEventListener("click", () => {
+  audioMuted = !audioMuted;
+  localStorage.setItem("nightDriverAudioMuted", String(audioMuted));
+  updateAudioToggle();
+  if (!audioMuted) playSound("ui");
+});
+updateAudioToggle();
 
 const vehicles = [
   {
@@ -251,6 +319,7 @@ function nearestLaneCenter(x, width = canvas.clientWidth) {
 
 function reset() {
   const width = canvas.clientWidth;
+  playSound("start");
   state.running = true;
   state.score = 0;
   state.elapsed = 0;
@@ -348,6 +417,7 @@ function update(dt) {
         state.coins += 1;
         localStorage.setItem("nightDriverPitCoins", String(state.coins));
       }
+      playSound("coin");
       updateCoinHud();
       renderGarage();
       return false;
@@ -377,6 +447,7 @@ function update(dt) {
 
 function crash() {
   state.running = false;
+  playSound("impact");
   state.braking = false;
   gameShell.classList.remove("running");
   brakeButton.classList.remove("braking");
@@ -674,6 +745,7 @@ function moveTetris(offsetX, offsetY) {
   if (canPlace(tetrisPiece, offsetX, offsetY)) {
     tetrisPiece.x += offsetX;
     tetrisPiece.y += offsetY;
+    playSound("move");
   } else if (offsetY > 0) {
     lockTetrisPiece();
   }
@@ -687,6 +759,7 @@ function rotateTetris() {
     if (canPlace(tetrisPiece, kick, 0, rotated)) {
       tetrisPiece.cells = rotated;
       tetrisPiece.x += kick;
+      playSound("rotate");
       break;
     }
   }
@@ -721,8 +794,10 @@ function lockTetrisPiece() {
   if (cleared) {
     tetrisLines += cleared;
     tetrisScore += [0, 100, 300, 500, 800][cleared] || 800;
+    playSound("clear");
   } else {
     tetrisScore += 1;
+    playSound("place");
   }
   tetrisScoreEl.textContent = tetrisScore;
   tetrisLinesEl.textContent = tetrisLines;
@@ -733,6 +808,7 @@ function lockTetrisPiece() {
 
 function endTetris() {
   tetrisRunning = false;
+  playSound("lose");
   cancelAnimationFrame(tetrisAnimationId);
   tetrisFinalScore.textContent = tetrisScore;
   tetrisGameOver.classList.remove("hidden");
@@ -741,6 +817,7 @@ function endTetris() {
 
 function startTetris() {
   cancelAnimationFrame(tetrisAnimationId);
+  playSound("start");
   tetrisBoard = emptyTetrisBoard();
   tetrisPiece = randomTetromino();
   tetrisScore = 0;
@@ -974,6 +1051,7 @@ function blockBlastHasMoves() {
 
 function endBlockBlast() {
   blockBlastRunning = false;
+  playSound("lose");
   cancelAnimationFrame(blockBlastAnimationId);
   blockBlastFinalScore.textContent = blockBlastScore;
   blockBlastGameOver.classList.remove("hidden");
@@ -1037,6 +1115,7 @@ function placeBlockBlastPiece(startX, startY) {
 
   const clearedLineCount = fullRows.length + fullColumns.length;
   if (clearedLineCount) {
+    playSound("clear");
     blockBlastLines += clearedLineCount;
     blockBlastScore += clearedLineCount * clearedLineCount * 100;
     const layout = blockBlastLayout();
@@ -1052,6 +1131,7 @@ function placeBlockBlastPiece(startX, startY) {
       startedAt: now,
     };
   } else {
+    playSound("place");
     finishBlockBlastPlacement();
   }
   updateBlockBlastHud();
@@ -1059,6 +1139,7 @@ function placeBlockBlastPiece(startX, startY) {
 
 function startBlockBlast() {
   cancelAnimationFrame(blockBlastAnimationId);
+  playSound("start");
   blockBlastBoard = emptyBlockBlastBoard();
   refillBlockBlastHand();
   blockBlastScore = 0;
@@ -1373,6 +1454,7 @@ function placeSnakeFood() {
 
 function startSnake() {
   cancelAnimationFrame(snakeAnimationId);
+  playSound("start");
   snake = [
     { x: 10, y: 10 },
     { x: 9, y: 10 },
@@ -1423,6 +1505,7 @@ function moveSnake() {
 
   snake.unshift(nextHead);
   if (nextHead.x === snakeFood.x && nextHead.y === snakeFood.y) {
+    playSound("coin");
     snakeScore += 10;
     snakeScoreEl.textContent = snakeScore;
     placeSnakeFood();
@@ -1433,6 +1516,7 @@ function moveSnake() {
 
 function endSnake() {
   snakeRunning = false;
+  playSound("lose");
   cancelAnimationFrame(snakeAnimationId);
   if (snakeScore > snakeBest) {
     snakeBest = snakeScore;
@@ -1753,6 +1837,7 @@ function makeBird() {
 
 function startBirds(levelIndex = 0) {
   cancelAnimationFrame(birdsAnimationId);
+  playSound("start");
   birdsLevelIndex = Math.max(0, Math.min(levelIndex, birdsLevels.length - 1));
   birdsRunning = true;
   birdsScore = 0;
@@ -1823,6 +1908,7 @@ function launchNextBird() {
 
 function endBirds(won) {
   birdsRunning = false;
+  playSound(won ? "win" : "lose");
   birdsWon = won;
   cancelAnimationFrame(birdsAnimationId);
   const allLevelsComplete = won && birdsLevelIndex === birdsLevels.length - 1;
@@ -1875,6 +1961,7 @@ birdsCanvas.addEventListener("pointerup", (event) => {
     bird.vx = dx * 22;
     bird.vy = dy * 22;
     bird.state = "flying";
+    playSound("launch");
   } else {
     bird.x = birdsAnchor.x;
     bird.y = birdsAnchor.y;
@@ -1905,6 +1992,7 @@ function blockBounds(block) {
 function defeatBirdPig(pig) {
   if (!pig.alive) return;
   pig.alive = false;
+  playSound("coin");
   birdsScore += 500;
   birdsScoreEl.textContent = birdsScore;
 }
@@ -2054,6 +2142,7 @@ function updateBirds(dt) {
         const impact = Math.hypot(bird.vx, bird.vy);
         if (impact > 100 && bird.lastHitBlock !== block) {
           bird.lastHitBlock = block;
+          playSound("impact");
           block.vx += bird.vx * 0.2;
           block.vy += bird.vy * 0.12;
           block.angularVelocity += ((bird.x - block.x) / block.w) * (bird.vx >= 0 ? 5 : -5);
@@ -2066,6 +2155,7 @@ function updateBirds(dt) {
           bird.vy *= -0.35;
         } else if (impact <= 100 && bird.lastHitBlock !== block) {
           bird.lastHitBlock = block;
+          playSound("impact");
           bird.vx *= -0.38;
         }
       }
@@ -2528,6 +2618,7 @@ function resetJumperPlayer() {
 
 function startJumper(levelIndex = jumperLevelIndex) {
   cancelAnimationFrame(jumperAnimationId);
+  playSound("start");
   jumperLevelIndex = Math.max(0, Math.min(levelIndex, JUMPER_LEVELS.length - 1));
   jumperRunning = true;
   jumperTime = 0;
@@ -2548,6 +2639,7 @@ function startJumper(levelIndex = jumperLevelIndex) {
 
 function jumperJump() {
   if (jumperRunning && jumperPlayer.grounded) {
+    playSound("jump");
     const character = jumperCharactersById.get(selectedJumperCharacterId);
     jumperPlayer.vy = -Math.max(500, jumperCanvas.clientHeight * 1.05) * character.jump;
     jumperPlayer.grounded = false;
@@ -2557,6 +2649,7 @@ function jumperJump() {
 
 function finishJumperLevel() {
   jumperRunning = false;
+  playSound("win");
   cancelAnimationFrame(jumperAnimationId);
   jumperControls.left = false;
   jumperControls.right = false;
@@ -2626,6 +2719,7 @@ function updateJumper(dt) {
     const overlapsY = jumperPlayer.y + jumperPlayer.height > spike.y - spikeHeight &&
       jumperPlayer.y < spike.y;
     if (overlapsX && overlapsY) {
+      playSound("damage");
       resetJumperPlayer();
       return;
     }
@@ -2635,6 +2729,7 @@ function updateJumper(dt) {
     const closestX = Math.max(jumperPlayer.x, Math.min(coin.x, jumperPlayer.x + jumperPlayer.width));
     const closestY = Math.max(jumperPlayer.y, Math.min(coin.y, jumperPlayer.y + jumperPlayer.height));
     if (Math.hypot(coin.x - closestX, coin.y - closestY) < coin.radius) {
+      playSound("coin");
       claimedJumperCoins.add(coin.id);
       localStorage.setItem("nightDriverJumperCollectedCoins", [...claimedJumperCoins].join(","));
       changePitCoins(1);
@@ -2670,6 +2765,7 @@ function updateJumper(dt) {
       jumperPlayer.platform = null;
       jumperPortalCooldown = 0.55;
       jumperPortalLock = exitIndex;
+      playSound("portal");
       break;
     }
   }
@@ -2687,6 +2783,7 @@ function updateJumper(dt) {
   ) {
     finishJumperLevel();
   } else if (jumperPlayer.y > height + jumperPlayer.height) {
+    playSound("damage");
     resetJumperPlayer();
   }
 }
@@ -3263,6 +3360,7 @@ function resizeSlicks() {
 function updateSlicksHud() {
   slicksLapEl.textContent = `${Math.min(SLICKS_LAPS, slicksPlayer.laps + 1)} / ${SLICKS_LAPS}`;
   const place = 1 + slicksRivals.filter((rival) => rival.progress > slicksPlayer.progress).length;
+  playSound(place === 1 ? "win" : "lose");
   slicksPlaceEl.textContent = `${place} / 4`;
   slicksSpeedEl.textContent = String(Math.round(Math.hypot(slicksPlayer.vx, slicksPlayer.vy) * 0.62));
 }
@@ -3339,6 +3437,7 @@ function selectSlicksTrack(index) {
 
 function startSlicks() {
   cancelAnimationFrame(slicksAnimationId);
+  playSound("start");
   buildSlicksTrack();
   const start = slicksTrackPointAtDistance(0);
   slicksPlayer = {
@@ -3487,6 +3586,7 @@ function updateSlicks(dt) {
     ) {
       patch.lap = slicksPlayer.laps;
       slicksPlayer.spin = 0.5;
+      playSound("impact");
       slicksPlayer.vx *= 0.72;
       slicksPlayer.vy *= 0.72;
       break;
@@ -3500,6 +3600,7 @@ function updateSlicks(dt) {
         slicksPlayer.vx *= 0.75;
         slicksPlayer.vy *= 0.75;
         slicksPlayer.collision = 0.8;
+        playSound("impact");
         break;
       }
     }
@@ -4022,6 +4123,7 @@ function resizeMaze() {
 }
 
 function startMaze() {
+  playSound("start");
   mazeScreen.classList.remove("hidden");
   mazeGameOver.classList.add("hidden");
   mazeShop.classList.add("hidden");
@@ -4088,6 +4190,7 @@ function collectMazeCoins() {
   for (const { x, y, collected, coin } of nearbyMazeCoins()) {
     if (collected || Math.hypot(x - mazePlayer.x, y - mazePlayer.y) > 0.34) continue;
     coin.collected = true;
+    playSound("coin");
     mazeCollected += 1;
     changePitCoins(1);
     mazeCoinCount.textContent = String(mazeCollected);
@@ -4104,6 +4207,7 @@ function updateMazeHealth() {
 
 function damageMazePlayer(amount) {
   if (!mazeRunning) return;
+  playSound("damage");
   mazeHealth = Math.max(0, mazeHealth - amount);
   updateMazeHealth();
   if (mazeHealth === 0) {
@@ -4258,6 +4362,7 @@ function updateMazeLightsOut(dt) {
     mazeLightsOutCooldown -= dt;
     if (mazeLightsOutCooldown > 0) return;
     mazeLightsOutActive = true;
+    playSound("warning");
     mazeLightsOutTime = 3;
     mazeLightsOutPrompt.classList.remove("hidden");
     mazeScreen.classList.add("lights-out");
@@ -4402,6 +4507,7 @@ function attackMazeMonster() {
   }
   if (mazeAttackCooldown > 0) return;
   mazeAttackCooldown = weapon === "gun" ? 0.32 : 0.55;
+  playSound("attack");
   if (weapon === "gun") {
     mazeInventory.ammo -= 1;
     mazeAttackFlash = 0.1;
@@ -4437,6 +4543,7 @@ function attackMazeMonster() {
   }
   targetMonster.health -= 1;
   if (targetMonster.health <= 0) {
+    playSound("clear");
     setMazeMessage("Monster defeated");
   } else {
     setMazeMessage("Monster hit · Keep attacking");
