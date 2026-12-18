@@ -2993,10 +2993,11 @@ const slicksTrackSelect = document.getElementById("slicksTrackSelect");
 const slicksTrackDescription = document.getElementById("slicksTrackDescription");
 const slicksShop = document.getElementById("slicksShop");
 const slicksCarList = document.getElementById("slicksCarList");
-const slicksSteeringKnob = document.getElementById("slicksSteeringKnob");
+const slicksJoystick = document.getElementById("slicksJoystick");
 const SLICKS_LAPS = 3;
 const slicksControls = { left: false, right: false, gas: false, brake: false };
-let slicksKnobSteering = 0;
+let slicksJoystickX = 0;
+let slicksJoystickY = 0;
 const slicksTracks = [
   {
     name: "Sunset Oval",
@@ -3362,8 +3363,7 @@ function startSlicks() {
   for (const patch of slicksOilPatches) patch.lap = -1;
   Object.keys(slicksControls).forEach((control) => { slicksControls[control] = false; });
   document.querySelectorAll(".slicks-controls button").forEach((button) => button.classList.remove("pressed"));
-  slicksKnobSteering = 0;
-  slicksSteeringKnob.style.setProperty("--steering-angle", "0deg");
+  resetSlicksJoystick();
   slicksElapsed = 0;
   slicksRunning = true;
   slicksResults.classList.add("hidden");
@@ -3381,8 +3381,7 @@ function finishSlicksRace() {
   cancelAnimationFrame(slicksAnimationId);
   Object.keys(slicksControls).forEach((control) => { slicksControls[control] = false; });
   document.querySelectorAll(".slicks-controls button").forEach((button) => button.classList.remove("pressed"));
-  slicksKnobSteering = 0;
-  slicksSteeringKnob.style.setProperty("--steering-angle", "0deg");
+  resetSlicksJoystick();
   const place = 1 + slicksRivals.filter((rival) => rival.progress > slicksPlayer.progress).length;
   const reward = place === 1 ? 15 : place === 2 ? 10 : place === 3 ? 5 : 0;
   if (reward > 0) changePitCoins(reward);
@@ -3409,7 +3408,7 @@ function formatSlicksTime(seconds) {
 function updateSlicks(dt) {
   slicksElapsed += dt;
   const steering = Math.max(-1, Math.min(1,
-    Number(slicksControls.right) - Number(slicksControls.left) + slicksKnobSteering,
+    Number(slicksControls.right) - Number(slicksControls.left) + slicksJoystickX,
   ));
   const car = slicksCarsById.get(selectedSlicksCarId);
   slicksPlayer.spin = Math.max(0, slicksPlayer.spin - dt);
@@ -3423,7 +3422,7 @@ function updateSlicks(dt) {
 
   const beforeMove = projectSlicksPoint(slicksPlayer.x, slicksPlayer.y);
   const offTrack = Math.abs(beforeMove.lateral) > slicksTrackWidth * 0.5;
-  if (slicksControls.gas) {
+  if (slicksControls.gas || slicksJoystickY < -0.18) {
     const acceleration = Math.min(slicksCanvas.clientWidth, slicksCanvas.clientHeight) *
       (offTrack ? 0.68 : 1) * car.acceleration;
     slicksPlayer.vx += Math.cos(slicksPlayer.angle) * acceleration * dt;
@@ -3432,7 +3431,7 @@ function updateSlicks(dt) {
   const drag = Math.exp(-(offTrack ? 1.1 : 0.18) * dt);
   slicksPlayer.vx *= drag;
   slicksPlayer.vy *= drag;
-  if (slicksControls.brake) {
+  if (slicksControls.brake || slicksJoystickY > 0.18) {
     slicksPlayer.vx *= Math.exp(-2.4 * dt);
     slicksPlayer.vy *= Math.exp(-2.4 * dt);
   }
@@ -3683,25 +3682,43 @@ for (const control of Object.keys(slicksControls)) {
   }
 }
 
-let slicksKnobStartX = 0;
-slicksSteeringKnob.addEventListener("pointerdown", (event) => {
+function moveSlicksJoystick(event) {
+  const rect = slicksJoystick.getBoundingClientRect();
+  const knob = slicksJoystick.querySelector(".slicks-joystick-knob");
+  const radius = Math.max(1, (Math.min(rect.width, rect.height) - knob.offsetWidth) / 2 - 5);
+  let x = event.clientX - (rect.left + rect.width / 2);
+  let y = event.clientY - (rect.top + rect.height / 2);
+  const distance = Math.hypot(x, y);
+  if (distance > radius) {
+    x *= radius / distance;
+    y *= radius / distance;
+  }
+  slicksJoystickX = x / radius;
+  slicksJoystickY = y / radius;
+  slicksJoystick.style.setProperty("--joystick-x", `${x}px`);
+  slicksJoystick.style.setProperty("--joystick-y", `${y}px`);
+}
+
+function resetSlicksJoystick() {
+  slicksJoystickX = 0;
+  slicksJoystickY = 0;
+  slicksJoystick.classList.remove("pressed");
+  slicksJoystick.style.setProperty("--joystick-x", "0px");
+  slicksJoystick.style.setProperty("--joystick-y", "0px");
+}
+
+slicksJoystick.addEventListener("pointerdown", (event) => {
   if (!slicksRunning) return;
   event.preventDefault();
-  slicksKnobStartX = event.clientX;
-  slicksSteeringKnob.setPointerCapture(event.pointerId);
-  slicksSteeringKnob.classList.add("pressed");
+  slicksJoystick.setPointerCapture(event.pointerId);
+  slicksJoystick.classList.add("pressed");
+  moveSlicksJoystick(event);
 });
-slicksSteeringKnob.addEventListener("pointermove", (event) => {
-  if (!slicksSteeringKnob.hasPointerCapture(event.pointerId)) return;
-  slicksKnobSteering = Math.max(-1, Math.min(1, (event.clientX - slicksKnobStartX) / 44));
-  slicksSteeringKnob.style.setProperty("--steering-angle", `${slicksKnobSteering * 55}deg`);
+slicksJoystick.addEventListener("pointermove", (event) => {
+  if (slicksRunning && slicksJoystick.hasPointerCapture(event.pointerId)) moveSlicksJoystick(event);
 });
 for (const eventName of ["pointerup", "pointercancel", "lostpointercapture"]) {
-  slicksSteeringKnob.addEventListener(eventName, () => {
-    slicksKnobSteering = 0;
-    slicksSteeringKnob.classList.remove("pressed");
-    slicksSteeringKnob.style.setProperty("--steering-angle", "0deg");
-  });
+  slicksJoystick.addEventListener(eventName, resetSlicksJoystick);
 }
 
 window.addEventListener("keydown", (event) => {
@@ -3730,9 +3747,7 @@ window.addEventListener("keyup", (event) => {
 
 window.addEventListener("blur", () => {
   for (const control of Object.keys(slicksControls)) setSlicksControl(control, false);
-  slicksKnobSteering = 0;
-  slicksSteeringKnob.classList.remove("pressed");
-  slicksSteeringKnob.style.setProperty("--steering-angle", "0deg");
+  resetSlicksJoystick();
 });
 document.getElementById("slicksCard").addEventListener("click", openSlicksTrackSelect);
 document.querySelector(".slicks-track-choices").addEventListener("click", (event) => {
